@@ -1,0 +1,19 @@
+module HomeKit
+  class Error < StandardError
+  end
+
+  class Switch
+    attr_reader name: String
+    def initialize: (String name) -> void
+    def on: () { () -> void } -> self
+    def off: () { () -> void } -> self
+    def write: (bool value) -> void
+  end
+
+  class Accessory
+    def initialize: (String name, *Switch switches, setup_code: String, ?setup_id: String) -> void
+    def start: () -> self
+    def process: () -> void
+    def run: () -> void
+  end
+end

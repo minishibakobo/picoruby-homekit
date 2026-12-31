@@ -1,0 +1,94 @@
+# Example: a light on the M5Stack Chain DualKey
+
+A complete firmware. It turns the two LEDs of an
+[M5Stack Chain DualKey](https://docs.m5stack.com/en/chain/Chain_DualKey) on and off from the Home app.
+
+## What you need
+
+- An M5Stack Chain DualKey and a USB cable that carries data.
+- An iPhone and 2.4 GHz Wi-Fi.
+- A Mac. The scripts that write to the board use macOS commands.
+- [picorake](https://github.com/minishibakobo/picorake), rake for PicoRuby. It runs the tasks below.
+- CRuby 4 and Bundler, which build PicoRuby and run the scripts behind the tasks.
+- [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/get-started/) v5.5.4 for the ESP32-S3, in
+  `~/esp/esp-idf-v5.5.4`. If yours is somewhere else, set `IDF_EXPORT` to the path of its `export.sh`.
+
+## 1. Build
+
+```sh
+git clone https://github.com/minishibakobo/picoruby-homekit
+cd picoruby-homekit
+picorake setup    # downloads R2P2-ESP32 and esp-homekit-sdk into example/build
+picorake build    # builds the firmware with example/app.rb in it
+```
+
+Run the tasks below from the same directory. `picorake -T` lists them.
+
+## 2. Write it to the board
+
+Put the board into its [download mode](https://docs.m5stack.com/en/chain/Chain_DualKey), then write the firmware.
+**This erases everything on the board, including the program it came with.** M5Stack's
+[guide](https://docs.m5stack.com/en/guide/chain_dualkey/usage) shows how to put that program back.
+
+```sh
+picorake flash:erase
+```
+
+When it says `done`, unplug the board and plug it in again without holding a key.
+
+If you have other USB serial devices connected, find the board with `ls /dev/cu.usbmodem*` and name it in the tasks that
+use it: `picorake ESPPORT=/dev/cu.usbmodem1101 flash:erase`.
+
+## 3. Put the board on your Wi-Fi
+
+```sh
+picorake wifi
+```
+
+It picks a 2.4 GHz network that the board sees and your Mac knows, and prints `joining` and its name. macOS asks whether
+`security` may read the password from your Keychain. Allow it, or deny it and type the password. `joined` means that the
+board is on the network and will remember it.
+
+The iPhone must be on the same network. To choose the network yourself, name it: `picorake "wifi[My network]"`.
+
+## 4. Add it to the Home app
+
+Unplug the board and plug it in again, then follow
+[Adding it to the Home app](../README.md#adding-it-to-the-home-app). Its name is **PicoRuby** and its code is
+`111-22-333`.
+
+Turn the switch on. The LEDs light.
+
+## Make it yours
+
+[`app.rb`](app.rb) is the whole program. Change it, build it, and write it again in download mode. `flash` keeps the
+Wi-Fi and the pairing:
+
+```sh
+picorake build
+picorake flash
+```
+
+To start over or change the Wi-Fi, remove the device in the Home app and begin again from step 2.
+
+The board keeps the Wi-Fi password unencrypted. Before you give it away, repeat step 2.
+
+### On another ESP32-S3 board
+
+Change these three:
+
+- `app.rb`: the pins. The DualKey's LEDs are on pin 21, and their power on pin 40.
+- `firmware/sdkconfig.defaults` and `firmware/partitions.csv`: the size of the flash memory, 8 MB here.
+- `board.rb`: `find`, which accepts only an ESP32-S3 with 8 MB of flash and no PSRAM.
+
+The scripts need a board that connects through the chip's own USB port, not through a USB-to-serial chip.
+
+## Test without a board
+
+This builds a firmware with a test program, runs it in Espressif's QEMU and plays the iPhone's part: it pairs, taps the
+switches, restarts and removes the pairing. Install
+[QEMU for the ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/tools/qemu.html), then:
+
+```sh
+picorake test
+```
