@@ -11,7 +11,7 @@ def source(path)
   text
 end
 
-%w[wire.rb link.rb vault.rb home.rb screen.rb].each { |file| eval(source(file), nil, file) }
+%w[wire.rb link.rb passkey.rb vault.rb home.rb screen.rb].each { |file| eval(source(file), nil, file) }
 
 vault = Vault.new
 $home = Home.new(vault)

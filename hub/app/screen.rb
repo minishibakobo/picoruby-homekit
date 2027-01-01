@@ -20,6 +20,8 @@ class Screen
     fresh = @vault.new?
     element("again")[:hidden] = !fresh
     element("erase")[:hidden] = fresh
+    element("touch")[:hidden] = !@vault.passkey?
+    elsewhere if JS.global[:location][:hostname].to_s != "localhost"
     element("passphrase").setAttribute("autocomplete", fresh ? "new-password" : "current-password")
     element("open")[:textContent] = fresh ? "Choose this passphrase" : "Unlock"
     element("unlock")[:hidden] = false
@@ -90,6 +92,9 @@ class Screen
     submitted("add") { pair(element("address")[:value].to_s, element("code")[:value].to_s) }
     submitted("unlock") { unlock(element("passphrase")[:value].to_s, element("repeated")[:value].to_s) }
     element("erase").addEventListener("click") { forget_all }
+    # sync: the browser asks for a finger only while it handles the click.
+    element("touch").addEventListener("click", sync: true) { unlock_with(@vault.ask_passkey) }
+    element("passkey").addEventListener("click", sync: true) { @vault.passkey? ? remove_passkey : add_passkey }
   end
 
   def submitted(form)
@@ -103,16 +108,63 @@ class Screen
     return log("The two passphrases differ") if @vault.new? && passphrase != repeated
     element("open")[:disabled] = true
     sleep 0.05 # the browser shows it before the key takes all of its time
-    @home.unlock(passphrase)
+    open(@vault.unlock(passphrase))
+  rescue StandardError => e
+    log("Not unlocked: #{e.message}")
+  ensure
+    element("open")[:disabled] = false
+  end
+
+  def unlock_with(passkey)
+    Task.new do
+      open(@vault.unlock_with(passkey.get))
+    rescue StandardError => e
+      log("Not unlocked, but the passphrase works: #{e.message}")
+    end
+  end
+
+  def open(list)
+    return if element("unlock")[:hidden] == true # the other way was faster
+    @home.connect(list)
     element("passphrase")[:value] = ""
     element("repeated")[:value] = ""
     element("unlock")[:hidden] = true
     element("new")[:hidden] = false
     element("pair")[:disabled] = false
-  rescue StandardError => e
-    log("Not unlocked: #{e.message}")
-  ensure
-    element("open")[:disabled] = false
+    show_passkey
+  end
+
+  def show_passkey
+    button = element("passkey")
+    button[:textContent] = @vault.passkey? ? "Stop using Touch ID" : "Unlock with Touch ID next time"
+    button[:hidden] = !(@vault.passkey? || Passkey.usable?)
+  end
+
+  def add_passkey
+    input = Random.urandom(32)
+    passkey = Passkey.create(input)
+    Task.new do
+      passkey.get
+      passkey = Passkey.ask(passkey.id, input).get unless passkey.secret
+      @vault.add_passkey(passkey, input)
+      log("Touch ID unlocks the hub from now on. The passphrase still works: keep it.")
+      show_passkey
+    rescue StandardError => e
+      log("Touch ID not added: #{e.message}")
+    end
+  end
+
+  def remove_passkey
+    @vault.remove_passkey
+    log("Touch ID no longer unlocks the hub. You can delete its passkey in the settings of your browser or computer.")
+    Task.new { show_passkey }
+  end
+
+  def elsewhere
+    place = JS.global[:location]
+    link = JS.document.querySelector("#elsewhere a")
+    link[:textContent] = link[:href] = "http://localhost:#{place[:port]}/"
+    element("elsewhere")[:hidden] = false
   end
 
   def forget_all

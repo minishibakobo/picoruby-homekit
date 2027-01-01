@@ -33,7 +33,7 @@ class Relay
   # Only programs on this computer can connect.
   def run
     server = TCPServer.new("127.0.0.1", @port)
-    puts "Open http://127.0.0.1:#{@port}/"
+    puts "Open http://localhost:#{@port}/"
     puts @accessories.empty? ? "No accessory is named, so none can be reached" : "It may reach #{@accessories.join(", ")}"
     while true
       client = server.accept

@@ -1,5 +1,5 @@
 # What the hub remembers between visits: the accessories and their keys, sealed with a key from the passphrase.
-# The passphrase and that key are never stored.
+# The passphrase and that key are never stored. With a passkey, the key is kept too, sealed with the secret of the passkey.
 class Vault
   class Refused < StandardError; end
 
@@ -16,16 +16,44 @@ class Vault
 
   def unlock(passphrase)
     return choose(passphrase) if new?
-    @salt = [kept["salt"]].pack("H*")
+    @salt = binary(kept["salt"])
     @key = key(passphrase)
     list
+  end
+
+  def passkey?
+    !new? && !kept["passkey"].nil?
+  end
+
+  # Only in a click
+  def ask_passkey
+    box = kept["passkey"]
+    Passkey.ask(binary(box["id"]), binary(box["input"]))
+  end
+
+  def unlock_with(passkey)
+    box = kept["passkey"]
+    key = HAP::Crypto.open(wrapping_key(passkey.secret, binary(box["input"])), binary(box["nonce"]), binary(box["sealed"]))
+    raise Refused, "this passkey does not fit" unless key
+    @salt = binary(kept["salt"])
+    @key = key
+    list
+  end
+
+  def add_passkey(passkey, input)
+    list # raises when another tab removed the keys
+    store("passkey" => { "id" => hex(passkey.id), "input" => hex(input) }.merge(seal(wrapping_key(passkey.secret, input), @key)))
+  end
+
+  def remove_passkey
+    store("passkey" => nil)
   end
 
   # [{ "address" =>, "pairing" => }, ...]
   def list
     box = kept
     raise Refused, "the keys were removed in another tab; reload the page" unless box.is_a?(Hash)
-    plain = HAP::Crypto.open(@key, [box["nonce"]].pack("H*"), [box["sealed"]].pack("H*"))
+    plain = HAP::Crypto.open(@key, binary(box["nonce"]), binary(box["sealed"]))
     raise Refused, "the passphrase is wrong" unless plain
     JSON.parse(plain)
   end
@@ -56,15 +84,33 @@ class Vault
     HAP::Crypto.argon2id(passphrase, @salt, KIBIBYTES, PASSES)
   end
 
+  def wrapping_key(secret, input)
+    raise Refused, "the passkey gave no key" unless secret
+    HAP::Crypto.hkdf(secret, input, "picoruby-hub passkey")
+  end
+
   def write(list)
+    store({ "salt" => hex(@salt) }.merge(seal(@key, JSON.generate(list))))
+  end
+
+  # Keeps what the changes do not name; nil takes it away.
+  def store(changes)
+    box = new? ? {} : kept
+    storage.setItem(PLACE, JSON.generate(box.merge(changes).compact))
+  end
+
+  def seal(key, plain)
     nonce = Random.urandom(12)
-    sealed = HAP::Crypto.seal(@key, nonce, JSON.generate(list))
-    storage.setItem(PLACE, JSON.generate("salt" => hex(@salt), "nonce" => hex(nonce), "sealed" => hex(sealed)))
+    { "nonce" => hex(nonce), "sealed" => hex(HAP::Crypto.seal(key, nonce, plain)) }
   end
 
   def kept
     text = storage.getItem(PLACE)
     text && JSON.parse(text.to_s)
+  end
+
+  def binary(hex)
+    [hex].pack("H*")
   end
 
   def hex(bytes)

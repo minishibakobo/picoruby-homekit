@@ -31,9 +31,9 @@ class Home
     find(name).on
   end
 
-  # Connects to what was paired before.
-  def unlock(passphrase)
-    @vault.unlock(passphrase).each { |kept| add(kept["address"], HAP::Pairing.load(kept["pairing"])) }
+  # Connects to what was paired before: what the vault gave.
+  def connect(list)
+    list.each { |kept| add(kept["address"], HAP::Pairing.load(kept["pairing"])) }
   end
 
   # Returns the time it took, in milliseconds.

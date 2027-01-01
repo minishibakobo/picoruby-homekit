@@ -2,6 +2,7 @@
 # ruby test/browser.rb PICORUBY_COMMAND. Set BROWSER_PATH if Chrome is not found.
 require "ferrum"
 require "json"
+require "openssl"
 require_relative "step"
 
 HUB = File.expand_path("..", __dir__)
@@ -55,18 +56,34 @@ def page = PAGE
 
 def text(selector) = page.at_css(selector)&.text.to_s
 
-def open_page
-  page.go_to("http://127.0.0.1:#{RELAY}/")
+def open_page(host = "localhost")
+  page.go_to("http://#{host}:#{RELAY}/")
   wait_until("PicoRuby in the page\n#{text("#log")}") { page.evaluate("!document.getElementById('unlock').hidden") }
+end
+
+# Presses a button. Returns the next line of the log, or "unlocked" when the hub opens.
+def press(button)
+  lines = text("#log").lines.size
+  locked = page.evaluate("!document.getElementById('unlock').hidden")
+  page.at_css(button).click
+  wait_until("answer to #{button}") do
+    locked && page.evaluate("document.getElementById('unlock').hidden") ? "unlocked" : text("#log").lines[lines]&.chomp
+  end
 end
 
 def unlock(passphrase, repeated = passphrase)
   { passphrase:, repeated: }.each { |id, value| page.evaluate("document.getElementById('#{id}').value = #{value.to_json}") }
-  lines = text("#log").lines.size
-  page.at_css("#open").click
-  wait_until("answer to the passphrase") do
-    page.evaluate("document.getElementById('unlock').hidden") ? "unlocked" : text("#log").lines[lines]
-  end
+  press("#open")
+end
+
+def hidden?(selector) = page.evaluate("document.querySelector(#{selector.to_json}).hidden")
+
+# A pretend Touch ID
+def add_sensor(prf: true)
+  page.command("WebAuthn.addVirtualAuthenticator", options: {
+    protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+    isUserVerified: true, hasPrf: prf, automaticPresenceSimulation: true
+  }).fetch("authenticatorId")
 end
 
 def expect(expected, actual) = expected == actual || raise("expected #{expected}, got #{actual}")
@@ -144,6 +161,7 @@ at_exit { BROWSER.quit }
 PAGE = BROWSER.create_page
 at_exit { tell_page }
 
+page.command("WebAuthn.enable")
 step("PicoRuby starts in the browser") { open_page }
 step("the published test values of the cryptography hold in the browser") do
   results = run_tests_of_the_gem
@@ -204,10 +222,37 @@ step("the hub connects again after the board restarts") do
   wait_until("calls after the restart, but #{calls}") { calls == ["HEATER OFF"] }
   expect_calls("LAMP ON", "HEATER ON") { click "Lamp" }
 end
+step("without a sensor, or with one that cannot make a key, there is only the passphrase") do
+  expect true, hidden?("#passkey")
+  sensor = add_sensor(prf: false)
+  open_page
+  expect true, hidden?("#touch")
+  expect "unlocked", unlock(PASSPHRASE)
+  wait_until("button") { !hidden?("#passkey") }
+  expect "Touch ID not added: the passkeys of this browser cannot make a key", press("#passkey")
+  expect %w[nonce salt sealed], JSON.parse(kept).keys.sort
+  page.command("WebAuthn.removeVirtualAuthenticator", authenticatorId: sensor)
+end
+SENSOR = add_sensor
+step("Touch ID is added, and unlocks the hub") do
+  open_page
+  expect "unlocked", unlock(PASSPHRASE)
+  wait_until("button") { !hidden?("#passkey") }
+  expect "Touch ID unlocks the hub from now on. The passphrase still works: keep it.", press("#passkey")
+  expect %w[nonce passkey salt sealed], JSON.parse(kept).keys.sort
+  open_page
+  expect "unlocked", press("#touch")
+  wait_until("switches") { shown.size == 3 && text(".status") == "connected" }
+  expect_calls("HEATER OFF") { click "Heater" }
+end
 step("the keys are stored only sealed, and shown nowhere") do
+  keys = JSON.parse(ruby(<<~RUBY))
+    vault = $home.instance_variable_get(:@vault)
+    JSON.generate([vault.instance_variable_get(:@key).unpack1("H*")])
+  RUBY
   pairing = JSON.parse(ruby("JSON.generate($home.links[0].pairing.to_h)"))
   expect %w[accessory_id accessory_key id seed], pairing.keys.sort
-  expect %w[nonce salt sealed], JSON.parse(kept).keys.sort
+  expect %w[id input nonce sealed], JSON.parse(kept).fetch("passkey").keys.sort
   expect 1, page.evaluate("localStorage.length")
   expect 0, page.evaluate("sessionStorage.length + document.cookie.length")
   page.evaluate("void indexedDB.databases().then(all => globalThis.databases = all.length)")
@@ -215,13 +260,63 @@ step("the keys are stored only sealed, and shown nowhere") do
   expect ["", ""], page.evaluate("[passphrase.value, repeated.value]")
   places = { "the storage" => kept, "the page" => page.evaluate("document.documentElement.outerHTML"),
              "the console" => CONSOLE.join("\n"), "the relay" => File.read(RELAY_LOG), "the board" => BOARD.log }
-  secrets = [PASSPHRASE, pairing["seed"], [pairing["seed"]].pack("H*"), [[pairing["seed"]].pack("H*")].pack("m0")]
+  # The key of an accessory and the key that seals them all, in every form
+  secrets = [PASSPHRASE] + [pairing["seed"], *keys].flat_map { |hex| [hex, [hex].pack("H*"), [[hex].pack("H*")].pack("m0")] }
   # The storage does not even tell who is paired.
   secrets_of_storage = secrets + pairing.values + [ACCESSORY]
   places.each do |place, content|
     found = (place == "the storage" ? secrets_of_storage : secrets).any? { |secret| content.b.include?(secret.b) }
     raise "#{place} has a secret" if found
   end
+end
+step("the secret of the passkey is stored nowhere") do
+  box = JSON.parse(kept).fetch("passkey")
+  secret = ruby(<<~RUBY)
+    Passkey.ask([#{box["id"].dump}].pack("H*"), [#{box["input"].dump}].pack("H*")).get.secret.unpack1("H*")
+  RUBY
+  expect 64, secret.size
+  raise "the storage has it" if kept.include?(secret)
+  # Opened with another implementation: the secret, and nothing that is stored, leads to the key.
+  key = OpenSSL::KDF.hkdf([secret].pack("H*"), salt: [box["input"]].pack("H*"), info: "picoruby-hub passkey", length: 32,
+                                                                                hash: "SHA512")
+  cipher = OpenSSL::Cipher.new("chacha20-poly1305").decrypt
+  sealed = [box["sealed"]].pack("H*")
+  cipher.key = key
+  cipher.iv = [box["nonce"]].pack("H*")
+  cipher.auth_tag = sealed.byteslice(-16, 16)
+  cipher.auth_data = ""
+  expect ruby("$home.instance_variable_get(:@vault).instance_variable_get(:@key).unpack1('H*')"),
+         (cipher.update(sealed.byteslice(0, 32)) + cipher.final).unpack1("H*")
+end
+# The pretend sensor refuses every finger after one that it did not know, so nothing after this needs it.
+step("when Touch ID fails, the passphrase unlocks the hub") do
+  page.command("WebAuthn.setUserVerified", authenticatorId: SENSOR, isUserVerified: false)
+  open_page
+  answer = press("#touch")
+  raise answer unless answer.start_with?("Not unlocked, but the passphrase works: ")
+  expect({}, shown)
+  expect "unlocked", unlock(PASSPHRASE)
+  wait_until("connected") { text(".status") == "connected" }
+end
+step("Touch ID can be given up") do
+  press("#passkey")
+  expect %w[nonce salt sealed], JSON.parse(kept).keys.sort
+  open_page
+  expect true, hidden?("#touch")
+  expect "unlocked", unlock(PASSPHRASE)
+  wait_until("connected") { text(".status") == "connected" }
+end
+step("the address without Touch ID still works, and names the other one") do
+  open_page("127.0.0.1")
+  expect false, hidden?("#elsewhere")
+  expect "http://localhost:#{RELAY}/", page.evaluate("document.querySelector('#elsewhere a').href")
+  expect nil, kept
+  expect "unlocked", unlock(PASSPHRASE)
+  sleep 0.3
+  expect true, hidden?("#passkey")
+  open_page
+  expect "unlocked", unlock(PASSPHRASE)
+  wait_until("connected") { text(".status") == "connected" }
 end
 step("the keys that an earlier version stored in the open are sealed") do
   plain = ruby("JSON.generate([{ 'address' => $home.links[0].address, 'pairing' => $home.links[0].pairing.to_h }])")

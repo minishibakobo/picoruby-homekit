@@ -11,7 +11,8 @@
   h2 { font-size: 1.1rem; margin: 0; }
   section { border-top: 1px solid var(--line); padding: 1rem 0; }
   button, input, select { font: inherit; padding: .5rem .75rem; }
-  form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  form { display: flex; margin: 0 0 1rem; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  #passkey { margin-bottom: 1rem; }
   [hidden] { display: none !important; }
   label { display: grid; gap: .25rem; }
   .status { margin: .25rem 0 .75rem; opacity: .75; }
@@ -23,7 +24,10 @@
   #log { white-space: pre-wrap; font: .85rem/1.5 ui-monospace, monospace; max-height: 14rem; overflow: auto; }
 </style>
 <h1>PicoRuby hub</h1>
+<p id="elsewhere" hidden>Touch ID works only at <a></a>. That address keeps keys of its own: remove an accessory here,
+  then pair it there.</p>
 <form id="unlock" hidden>
+  <button id="touch" type="button">Use Touch ID</button>
   <input type="text" autocomplete="username" value="PicoRuby hub" hidden>
   <label>Passphrase <input id="passphrase" type="password" required
     autocomplete="current-password"></label>
@@ -33,6 +37,7 @@
 </form>
 <div id="accessories"></div>
 <section id="new" hidden>
+  <button id="passkey" type="button" hidden></button>
   <form id="add">
     <label>Accessory <select id="address" required></select></label>
     <label>Setup code <input id="code" required size="12" placeholder="XXX-XX-XXX" pattern="\d{3}-\d{2}-\d{3}"

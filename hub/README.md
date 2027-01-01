@@ -40,7 +40,7 @@ picorake build:firmware
 picorake demo
 ```
 
-Open <http://127.0.0.1:8877/>, choose a passphrase, and pair with the code `111-22-333`. Turn on **Lamp**: the rule turns
+Open <http://localhost:8877/>, choose a passphrase, and pair with the code `111-22-333`. Turn on **Lamp**: the rule turns
 on **Heater**. Turn off **Fan**: the board turns off **Lamp** by itself, and the rule follows.
 
 ### With your own accessory
@@ -73,9 +73,29 @@ ChaCha20-Poly1305 and a key that Argon2id makes from your passphrase. Neither th
 the page asks for the passphrase each time you open it, and no rule runs before. The password manager of your browser can
 remember it.
 
+### Touch ID
+
+After you unlock the hub, **Unlock with Touch ID next time** adds a passkey of this computer. It is your choice, and the
+passphrase always works too: type it when the finger fails, when the lid is closed, or when the passkey is gone.
+
+The passkey makes a secret (the PRF extension of WebAuthn) for this page and for one input. That secret seals the key that
+the passphrase makes. Only the sealed key, the input and the name of the passkey are stored. The secret is not.
+
+- There is no button when the browser has no such sensor. When its passkeys cannot make a secret, the page says so and adds
+  nothing.
+- It works at `http://localhost:8877/` only, because browsers have no passkeys for an address such as `127.0.0.1`. The
+  browser keeps the keys of the two apart: **Remove** an accessory that you paired at `127.0.0.1` there, then pair it at
+  `localhost`.
+- It is a second door. Who can use the passkey opens the hub without the passphrase: on a Mac that may be who knows its
+  password, and with a synced passkey also who can enter the account that syncs it.
+- **Stop using Touch ID** removes the sealed key from the page. The passkey stays on the computer until you delete it in
+  the settings, and until then it still opens an older copy of the browser's files.
+
+### What this protects
+
 - This protects a copy of the browser's files. It does not protect an open page from the extensions of your browser.
-- There is no way back from a forgotten passphrase. **Forget all keys** starts over; reset each accessory then, because it
-  still knows the old key.
+- There is no way back from a forgotten passphrase, and the hub cannot change it. **Forget all keys**
+  starts over; reset each accessory then, because it still knows the old key.
 - **Remove** ends the pairing on both sides.
 - Keys that the first version of this prototype stored unsealed are sealed when you choose a passphrase. The browser may
   keep the old bytes in its files for a while. To be sure, remove the accessory and pair it again.
@@ -95,4 +115,4 @@ picorake test:browser    # everything: a headless Chrome, the relay, and the fir
 `picorake build:firmware` builds from [`test/app.rb`](test/app.rb).
 
 They are tested on Linux, with Emscripten 7.0.5, Chromium and CRuby 4.0.6. The Mac, Safari, and real accessories are
-untested.
+untested. So is a real Touch ID: the tests use a pretend sensor in Chromium.
