@@ -81,6 +81,11 @@ module HomeKit
     RANGE = [0, 100, 1]
   end
 
+  class ContactSensor < Service
+    KIND = 4
+    FIRST = false
+  end
+
   class Accessory
     POLL_MS = 20
 

@@ -69,7 +69,7 @@ picorake build
 picorake flash
 ```
 
-[`sensors.rb`](sensors.rb) is another program for the same board, with the light and three sensors that a key plays. To
+[`sensors.rb`](sensors.rb) is another program for the same board, with the light and four sensors that a key plays. To
 build it in place of `app.rb`, name it: `picorake "build[example/sensors.rb]"`. [Check the sensors on a
 board](../docs/check-on-a-board.md) tells what you should see.
 

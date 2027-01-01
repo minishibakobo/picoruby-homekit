@@ -12,6 +12,7 @@ typedef enum {
   HOMEKIT_MOTION_SENSOR,
   HOMEKIT_TEMPERATURE_SENSOR,
   HOMEKIT_HUMIDITY_SENSOR,
+  HOMEKIT_CONTACT_SENSOR,
 } homekit_kind_t;
 
 typedef struct {

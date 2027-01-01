@@ -18,6 +18,10 @@ module HomeKit
     def update: (bool detected) -> self
   end
 
+  class ContactSensor < Service
+    def update: (bool open) -> self
+  end
+
   class TemperatureSensor < Service
     def update: (Integer | Float celsius) -> self
   end

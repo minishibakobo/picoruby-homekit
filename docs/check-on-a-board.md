@@ -1,6 +1,6 @@
 # Check the sensors on a board
 
-This checks a switch, a temperature, a humidity and a motion sensor in the Home app, with an M5Stack Chain DualKey. It
+This checks a switch, a temperature, a humidity, a motion and a contact sensor in the Home app, with an M5Stack Chain DualKey. It
 needs no sensors: [`example/sensors.rb`](../example/sensors.rb) lets KEY2, the key nearer to the hole for the strap,
 play them.
 
@@ -29,10 +29,10 @@ the top of the screen and not with the other tiles. Look in the settings of the 
 
 | | Do this | The Home app shows |
 | --- | --- | --- |
-| 1 | Open the Home app | Lamp off, Room 21.5 °C, Air 46 %, Hall without motion |
+| 1 | Open the Home app | Lamp off, Room 21.5 °C, Air 46 %, Hall without motion, Door closed |
 | 2 | Turn Lamp on, then off | The LEDs of the board light, then go out |
-| 3 | Press KEY2 and hold it | Room -12.3 °C, Air 80 %, motion in Hall. It changes while you look, without opening the app again |
-| 4 | Let KEY2 go | No motion. Room and Air stay |
+| 3 | Press KEY2 and hold it | Room -12.3 °C, Air 80 %, motion in Hall, Door open. It changes while you look, without opening the app again |
+| 4 | Let KEY2 go | No motion, Door closed. Room and Air stay |
 | 5 | Press KEY2 again and let it go | Room 21.5 °C, Air 46 % |
 | 6 | Unplug the board and plug it in again | The same as in 1, without adding the board again |
 | 7 | Leave it on for an hour, then repeat 2 and 3 | The same as before |

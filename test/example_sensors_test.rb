@@ -15,14 +15,14 @@ class ExampleSensorsTest < Picotest::Test
   end
 
   def test_each_press_of_the_key_changes_the_sensors
-    assert_equal ["Room", "Air", "Hall"], @home.sensors
-    assert_equal [21.5, 46.0, false], shown
+    assert_equal ["Room", "Air", "Hall", "Door"], @home.sensors
+    assert_equal [21.5, 46.0, false, false], shown
     key(0)
-    assert_equal [-12.3, 80.0, true], shown
+    assert_equal [-12.3, 80.0, true, true], shown
     key(1)
-    assert_equal [-12.3, 80.0, false], shown
+    assert_equal [-12.3, 80.0, false, false], shown
     key(0)
-    assert_equal [21.5, 46.0, true], shown
+    assert_equal [21.5, 46.0, true, true], shown
   end
 
   def test_the_switch_still_turns_the_leds_on

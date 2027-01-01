@@ -115,16 +115,18 @@ Your program reads the sensor, with any library you like, and tells the value wi
 room = HomeKit::TemperatureSensor.new("Room")
 air  = HomeKit::HumiditySensor.new("Air")
 hall = HomeKit::MotionSensor.new("Hall")
+door = HomeKit::ContactSensor.new("Door")
 
 room.update(21.5)     # degrees Celsius, from -100 to 100
 air.update(46)        # percent, from 0 to 100
 hall.update(true)     # true while something moves
+door.update(true)     # true while the door is open
 ```
 
 Temperatures are rounded to 0.1 degrees, and humidity to 1 percent. A number outside the range, or anything that is not a
 number, raises `ArgumentError`, and the Home app keeps the last value.
 
-Call `update` before `run` or `start` too. Until the first one, the Home app shows 0 degrees, 0 percent and no motion.
+Call `update` before `run` or `start` too. Until the first one, the Home app shows 0 degrees, 0 percent, no motion and a closed door.
 
 After that, call it whenever you have a new value, in a loop of your own:
 

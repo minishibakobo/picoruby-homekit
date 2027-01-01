@@ -107,6 +107,13 @@ HOMEKIT_setup(const char *name, const char *setup_code, const char *setup_id, co
   return hap_set_setup_id(setup_id) == HAP_SUCCESS;
 }
 
+// HomeKit says 1 for open, as the program does with true.
+static uint8_t
+contact_state(float value)
+{
+  return value != 0;
+}
+
 static hap_serv_t *
 create_service(homekit_kind_t kind, float value, const char **uuid)
 {
@@ -123,6 +130,9 @@ create_service(homekit_kind_t kind, float value, const char **uuid)
     case HOMEKIT_HUMIDITY_SENSOR:
       *uuid = HAP_CHAR_UUID_CURRENT_RELATIVE_HUMIDITY;
       return hap_serv_humidity_sensor_create(value);
+    case HOMEKIT_CONTACT_SENSOR:
+      *uuid = HAP_CHAR_UUID_CONTACT_SENSOR_STATE;
+      return hap_serv_contact_sensor_create(contact_state(value));
   }
   return NULL;
 }
@@ -193,6 +203,7 @@ HOMEKIT_update(int id, float value)
   homekit_kind_t kind = services[id].kind;
   hap_val_t val = { 0 };
   if (kind == HOMEKIT_SWITCH || kind == HOMEKIT_MOTION_SENSOR) val.b = value != 0;
+  else if (kind == HOMEKIT_CONTACT_SENSOR) val.i = contact_state(value);
   else val.f = value;
   return hap_char_update_val(services[id].value, &val) == HAP_SUCCESS;
 }

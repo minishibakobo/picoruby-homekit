@@ -76,11 +76,12 @@ rescue HAP::Error => e
 end
 step("open the encrypted session") { controller.connect }
 step("ON and OFF reach their blocks") { writes_reach(controller, [true, false]) }
-TEMPERATURE, HUMIDITY, MOTION = "11", "10", "22"
+TEMPERATURE, HUMIDITY, MOTION, CONTACT = "11", "10", "22", "6A"
+CLOSED, OPEN = 0, 1
 sensors = []
 step("the sensors show the values that the program starts with") do
-  sensors = [TEMPERATURE, HUMIDITY, MOTION].map { |type| controller.find(type).fetch(0) }
-  expect([21.5, 46, false], read_all(controller, sensors))
+  sensors = [TEMPERATURE, HUMIDITY, MOTION, CONTACT].map { |type| controller.find(type).fetch(0) }
+  expect([21.5, 46, false, CLOSED], read_all(controller, sensors))
 end
 step("a second switch reaches its own block") do
   controller.write(*controller.switches.fetch(1), true)
@@ -100,7 +101,7 @@ end
 step("changes of the sensors reach the controller, below zero too") do
   fan = controller.switches.fetch(1)
   sensors.each { |sensor| controller.subscribe(*sensor) }
-  { true => [-12.3, 100, true], false => [3, 0, false] }.each do |on, expected|
+  { true => [-12.3, 100, true, OPEN], false => [3, 0, false, CLOSED] }.each do |on, expected|
     controller.write(*fan, on)
     expect(expected, told(controller, sensors))
     expect(expected, read_all(controller, sensors))
