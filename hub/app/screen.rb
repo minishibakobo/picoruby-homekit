@@ -26,6 +26,7 @@ class Screen
     element("open")[:textContent] = fresh ? "Choose this passphrase" : "Unlock"
     element("unlock")[:hidden] = false
     log("Choose a passphrase. It seals the keys of your accessories in this browser.") if fresh
+    element("touch").focus if @vault.passkey? # Enter is enough then
   end
 
   def draw(link)

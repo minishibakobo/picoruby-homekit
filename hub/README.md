@@ -75,8 +75,9 @@ remember it.
 
 ### Touch ID
 
-After you unlock the hub, **Unlock with Touch ID next time** adds a passkey of this computer. It is your choice, and the
-passphrase always works too: type it when the finger fails, when the lid is closed, or when the passkey is gone.
+After you unlock the hub, **Unlock with Touch ID next time** adds a passkey of this computer. Enter asks for the finger
+when the page opens. It is your choice, and the passphrase always works too: type it when the finger fails, when the lid
+is closed, or when the passkey is gone.
 
 The passkey makes a secret (the PRF extension of WebAuthn) for this page and for one input. That secret seals the key that
 the passphrase makes. Only the sealed key, the input and the name of the passkey are stored. The secret is not.

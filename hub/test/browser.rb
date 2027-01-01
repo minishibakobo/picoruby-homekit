@@ -241,7 +241,8 @@ step("Touch ID is added, and unlocks the hub") do
   expect "Touch ID unlocks the hub from now on. The passphrase still works: keep it.", press("#passkey")
   expect %w[nonce passkey salt sealed], JSON.parse(kept).keys.sort
   open_page
-  expect "unlocked", press("#touch")
+  page.keyboard.type(:enter)
+  wait_until("unlocked hub") { hidden?("#unlock") }
   wait_until("switches") { shown.size == 3 && text(".status") == "connected" }
   expect_calls("HEATER OFF") { click "Heater" }
 end
