@@ -113,6 +113,7 @@ module HAP
       @socket = TCPSocket.new(host, port)
       @socket.timeout = 30
       @received = +"".b
+      @events = []
     end
 
     def close = @socket.close
@@ -127,6 +128,11 @@ module HAP
       head << "Content-Type: #{type}\r\nContent-Length: #{body.bytesize}\r\n" if body
       write("#{head}\r\n".b + body.to_s.b)
       response
+    end
+
+    def event
+      message until (found = @events.shift)
+      found
     end
 
     private
@@ -158,10 +164,20 @@ module HAP
     end
 
     def response
+      loop do
+        answer = message
+        return answer if answer
+      end
+    end
+
+    # Returns the status and the body of a response. Keeps an event for later, and returns nil.
+    def message
       status, *fields = take_until("\r\n\r\n").split("\r\n")
       headers = fields.to_h { |field| name, value = field.split(": ", 2); [name.downcase, value] }
       body = headers["transfer-encoding"] == "chunked" ? chunks : take(headers["content-length"].to_i)
-      [Integer(status.split[1]), body]
+      return [Integer(status.split[1]), body] unless status.start_with?("EVENT/")
+      @events << body
+      nil
     end
 
     def chunks
@@ -250,6 +266,17 @@ module HAP
       body = JSON.generate(characteristics: [{ aid: aid, iid: iid, value: value }])
       status, answer = @connection.request("PUT", "/characteristics", body)
       raise Error, "PUT /characteristics: #{status} #{answer}" unless status == 204
+    end
+
+    def subscribe(aid, iid)
+      body = JSON.generate(characteristics: [{ aid: aid, iid: iid, ev: true }])
+      status, answer = @connection.request("PUT", "/characteristics", body)
+      raise Error, "PUT /characteristics: #{status} #{answer}" unless status == 204
+    end
+
+    # Waits until the accessory tells a change. Returns [aid, iid, value] of each one.
+    def changes
+      JSON.parse(@connection.event).fetch("characteristics").map { |change| change.values_at("aid", "iid", "value") }
     end
 
     def read(aid, iid)

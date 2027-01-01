@@ -45,6 +45,7 @@
 
 static QueueHandle_t writes;
 static hap_acc_t *accessory;
+static hap_char_t *switches[MAX_SWITCHES];
 static int switch_count;
 
 static int
@@ -104,10 +105,10 @@ HOMEKIT_setup(const char *name, const char *setup_code, const char *setup_id, co
 }
 
 int
-HOMEKIT_add_switch(const char *name)
+HOMEKIT_add_switch(const char *name, bool on)
 {
   if (!accessory || switch_count == MAX_SWITCHES) return -1;
-  hap_serv_t *service = hap_serv_switch_create(false);
+  hap_serv_t *service = hap_serv_switch_create(on);
   if (!service) return -1;
   if (hap_serv_add_char(service, hap_char_name_create((char *)name)) != HAP_SUCCESS) {
     hap_serv_delete(service);
@@ -116,6 +117,7 @@ HOMEKIT_add_switch(const char *name)
   hap_serv_set_priv(service, (void *)(intptr_t)switch_count);
   hap_serv_set_write_cb(service, on_switch_write);
   hap_acc_add_serv(accessory, service);
+  switches[switch_count] = hap_serv_get_char_by_uuid(service, HAP_CHAR_UUID_ON);
   return switch_count++;
 }
 
@@ -152,4 +154,12 @@ bool
 HOMEKIT_take_write(homekit_write_t *write)
 {
   return writes && xQueueReceive(writes, write, 0) == pdTRUE;
+}
+
+bool
+HOMEKIT_update(int switch_id, bool on)
+{
+  if (switch_id < 0 || switch_id >= switch_count) return false;
+  hap_val_t value = { .b = on };
+  return hap_char_update_val(switches[switch_id], &value) == HAP_SUCCESS;
 }

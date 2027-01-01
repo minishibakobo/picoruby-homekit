@@ -18,7 +18,7 @@ A complete firmware. It turns the two LEDs of an
 ```sh
 git clone https://github.com/minishibakobo/picoruby-homekit
 cd picoruby-homekit
-picorake setup    # downloads R2P2-ESP32 and esp-homekit-sdk into example/build
+picorake setup    # downloads R2P2-ESP32, esp-homekit-sdk and boardless into example/build
 picorake build    # builds the firmware with example/app.rb in it
 ```
 
@@ -85,10 +85,20 @@ The scripts need a board that connects through the chip's own USB port, not thro
 
 ## Test without a board
 
-This builds a firmware with a test program, runs it in Espressif's QEMU and plays the iPhone's part: it pairs, taps the
-switches, restarts and removes the pairing. Install
-[QEMU for the ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/tools/qemu.html), then:
+`setup` from step 1 must have run. There are two tests:
 
 ```sh
-picorake test
+picorake test:app    # the program only
+picorake test        # the whole firmware
 ```
+
+`test:app` runs [`app.rb`](app.rb) on your computer with a pretend HomeKit, and checks what the LEDs show after a tap in
+the Home app. It needs no ESP-IDF. The first run builds PicoRuby for the test, which needs a C compiler and OpenSSL with
+its headers; on a Mac, `brew install openssl`. If you change `app.rb`, change its test too:
+[`example_app_test.rb`](../test/example_app_test.rb).
+[Testing your program](../README.md#testing-your-program) shows how to write one.
+
+`test` builds a firmware with a test program, runs it in Espressif's QEMU with
+[boardless](https://github.com/minishibakobo/boardless), and plays the iPhone's part: it pairs, taps the switches,
+restarts and removes the pairing. It downloads QEMU the first time. If QEMU does not start, the test names the libraries
+to install.

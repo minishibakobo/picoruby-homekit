@@ -4,7 +4,7 @@ set(EXTRA_COMPONENT_DIRS
   $ENV{R2P2}/components
   $ENV{HOMEKIT_SDK}/components/homekit)
 if($ENV{TARGET} STREQUAL "qemu")
-  list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../../test/qemu_eth)
+  list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../build/boardless/firmware/qemu_eth)
 else()
   list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../components/board_wifi)
 endif()

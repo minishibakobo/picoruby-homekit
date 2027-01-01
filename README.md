@@ -91,8 +91,18 @@ lamp.on  { puts "on" }
 lamp.off { puts "off" }
 ```
 
-The blocks run one at a time, in the same task as the rest of your Ruby program, so they need no locks. A switch is
-changed from the Home app; your program cannot change it.
+The blocks run one at a time, in the same task as the rest of your Ruby program, so they need no locks.
+
+When something other than the Home app turns the lamp on or off, such as a button on your board, call `update` so that the
+Home app shows it:
+
+```ruby
+lamp.update(true)     # the Home app shows the switch on
+lamp.update(false)    # the Home app shows it off
+```
+
+`update` runs neither block. Call it before `run` to choose what the switch shows when the board starts; otherwise it is
+off.
 
 ### The accessory
 
@@ -122,6 +132,44 @@ choose the name you gave to `HomeKit::Accessory`, and enter your `setup_code`. T
 certified; add it anyway.
 
 If the correct code is rejected, enter it again. This happens about once in 256 times.
+
+## Testing your program
+
+You can check your switches on your computer, without a board and without changing your program. The tests are for
+[Picotest](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-picotest), and
+[`test/mock/homekit.rb`](test/mock/homekit.rb) plays the Home app:
+
+```ruby
+class FanTest < Picotest::Test
+  def test_the_fan_runs_when_the_switch_is_on
+    home = HomeKit::Mock.run("/path/to/app.rb")
+    home.turn_on("Fan")
+    assert_equal 1, GPIO.pins[5]
+    home.turn_off("Fan")
+    assert_equal 0, GPIO.pins[5]
+  end
+end
+```
+
+- `HomeKit::Mock.run` runs your program until it waits for the Home app. The program must call `run`, or call `process`
+  in a loop.
+- `turn_on` and `turn_off` tap the switch with that name, and return after its block has run.
+- `on?` tells what the Home app shows for a switch. `name`, `setup_code` and `switches` tell what your program gave to
+  `HomeKit::Accessory`.
+
+[`gpio.rb`](test/mock/gpio.rb) and [`rmt.rb`](test/mock/rmt.rb) in the same directory keep what a program wrote to each
+pin. They have only the methods shown here and in the example. If your program uses other hardware, write a small class
+like them for it.
+
+To run a test, save it in `test` with a name that ends in `_test.rb`. Then, in this repository, with
+[picorake](https://github.com/minishibakobo/picorake), CRuby 4 and Bundler:
+
+```sh
+picorake setup       # once; downloads PicoRuby
+picorake test:app
+```
+
+On a Mac, `test:app` also needs OpenSSL from Homebrew: `brew install openssl`.
 
 ## License
 

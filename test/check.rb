@@ -1,8 +1,11 @@
+require "boardless"
 require_relative "hap_controller"
-require_relative "qemu"
 
 CODE = "111-22-333"
-QEMU = Qemu.new(File.expand_path("../example/build/qemu", __dir__))
+PORT = Integer(ENV.fetch("HAP_PORT", "18080"))
+RUBY_ERROR = /\(\w*(Error|Exception)\)$/
+BOARD = Boardless.new(File.expand_path("../example/build/qemu", __dir__), forward: { PORT => 80 },
+                      crash: Regexp.union(Boardless::CRASH, RUBY_ERROR))
 
 def step(name)
   yield
@@ -12,16 +15,13 @@ rescue => e
   exit 1
 end
 
-def wait_for(what, seconds = 60)
-  deadline = Time.now + seconds
-  until yield
-    raise "no #{what} in #{seconds} s" if Time.now > deadline
-    raise "the firmware crashed" if QEMU.log.match?(/Guru Meditation|abort\(\) was called|assert failed|stack overflow|Rebooting|Error\)$/)
-    sleep 0.1
-  end
+def start
+  yield
+  BOARD.wait_for("qemu_eth: IP")
+  BOARD.wait_for("HAP Started")
 end
 
-def started = wait_for("start") { QEMU.log.include?("HAP Started") && QEMU.log.include?("qemu_eth: IP") }
+def announced(key) = BOARD.packets.scan(/_hap.*?\b#{key}=(\d+)/mn).last&.first
 
 def refused(pattern)
   yield
@@ -30,27 +30,25 @@ rescue HAP::Error => e
   raise unless e.message.match?(pattern)
 end
 
-def calls = QEMU.log.scan(/\[RUBY\] (ON|OFF)/).map { |(name)| name == "ON" }
+def calls = BOARD.log.scan(/\[RUBY\] (ON|OFF)/).map { |(name)| name == "ON" }
 
 def writes_reach(controller, values)
   before = calls.size
   aid, iid = controller.switches.first
   values.each { |value| controller.write(aid, iid, value) }
-  wait_for("block for every write", 10) { calls.size >= before + values.size }
+  BOARD.wait_until("block for every write", timeout: 10) { calls.size >= before + values.size }
   sleep 0.5
   raise "wrote #{values}, called #{calls.drop(before)}" unless calls.drop(before) == values
   raise "the switch reads back wrong" unless [values.last, values.last ? 1 : 0].include?(controller.read(aid, iid))
 end
 
-at_exit { QEMU.stop }
-QEMU.boot
-controller = HAP::Controller.new(QEMU.host, QEMU.port)
+controller = HAP::Controller.new(Boardless::HOST, PORT)
 
-step("boot to HAP Started with an IP") { started }
-step("mDNS announces it is open for pairing") { wait_for("sf=1") { QEMU.announced?(1) } }
+step("boot to HAP Started with an IP") { start { BOARD.boot } }
+step("mDNS announces it is open for pairing") { BOARD.wait_until("sf=1") { announced("sf") == "1" } }
 step("a wrong code is refused") { refused(/M4: error 2/) { controller.pair("999-88-777") } }
 step("a write without a session is refused") do
-  status, = HAP::Connection.new(QEMU.host, QEMU.port).request("PUT", "/characteristics", '{"characteristics":[]}')
+  status, = HAP::Connection.new(Boardless::HOST, PORT).request("PUT", "/characteristics", '{"characteristics":[]}')
   raise "status #{status}" unless status == 470
 end
 step("pair with #{CODE}") do
@@ -63,22 +61,33 @@ step("open the encrypted session") { controller.connect }
 step("ON and OFF reach their blocks") { writes_reach(controller, [true, false]) }
 step("a second switch reaches its own block") do
   controller.write(*controller.switches.fetch(1), true)
-  wait_for("block of the second switch", 10) { QEMU.log.include?("[RUBY] FAN ON") }
+  BOARD.wait_for("[RUBY] FAN ON", timeout: 10)
+end
+step("a change by the program reaches the controller and runs no block") do
+  lamp, fan = controller.switches
+  controller.subscribe(*lamp)
+  before = calls.size
+  [false, true, false].each do |value|
+    controller.write(*fan, value)
+    told = controller.changes
+    raise "wrote #{value}, told #{told}" unless told.map { |aid, iid, on| [aid, iid, on == true || on == 1] } == [[*lamp, value]]
+    raise "the switch reads back wrong" unless [value, value ? 1 : 0].include?(controller.read(*lamp))
+  end
+  raise "a block ran" unless calls.size == before
 end
 step("two hundred writes reach them in order") { 20.times { writes_reach(controller, [true, false] * 5) } }
-step("mDNS announces it is paired") { wait_for("sf=0") { QEMU.announced?(0) } }
+step("mDNS announces it is paired") { BOARD.wait_until("sf=0") { announced("sf") == "0" } }
 controller.close
-configuration = Integer(QEMU.announced("c#"))
-QEMU.boot(fresh: false)
-step("restart") { started }
+configuration = Integer(announced("c#"))
+step("restart") { start { BOARD.restart } }
 step("a renamed switch is announced as a new configuration") do
-  wait_for("c#=#{configuration + 1}", 10) { QEMU.announced("c#") == (configuration + 1).to_s }
+  BOARD.wait_until("c#=#{configuration + 1}", timeout: 10) { announced("c#") == (configuration + 1).to_s }
 end
 step("the pairing survives the restart") { controller.connect }
 step("ON and OFF reach their blocks again") { writes_reach(controller, [true, false]) }
 step("removing the pairing opens it for the next one") do
   controller.unpair
-  wait_for("sf=1") { QEMU.announced?(1) }
+  BOARD.wait_until("sf=1") { announced("sf") == "1" }
 end
 step("the removed controller is refused") { refused(/M[24]: error/) { controller.connect } }
 puts "PASS"

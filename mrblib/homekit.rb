@@ -6,6 +6,7 @@ module HomeKit
 
     def initialize(name)
       @name = name
+      @value = false
     end
 
     def on(&block)
@@ -21,6 +22,16 @@ module HomeKit
     def write(value)
       block = value ? @on : @off
       block.call if block
+    end
+
+    def update(value)
+      @value = value ? true : false
+      HomeKit._update(@id, @value) if @id
+      self
+    end
+
+    def _add
+      @id = HomeKit._add_switch(@name, @value)
     end
   end
 
@@ -38,7 +49,7 @@ module HomeKit
       HomeKit._setup(@name, @setup_code, @setup_id, version) or raise Error, "setup of #{@name} failed"
       @by_id = {}
       @switches.each do |switch|
-        id = HomeKit._add_switch(switch.name) or raise Error, "no room for the switch #{switch.name}"
+        id = switch._add or raise Error, "no room for the switch #{switch.name}"
         @by_id[id] = switch
       end
       HomeKit._start or raise Error, "start of #{@name} failed"

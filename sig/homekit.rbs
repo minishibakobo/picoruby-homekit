@@ -8,6 +8,7 @@ module HomeKit
     def on: () { () -> void } -> self
     def off: () { () -> void } -> self
     def write: (bool value) -> void
+    def update: (bool value) -> self
   end
 
   class Accessory
