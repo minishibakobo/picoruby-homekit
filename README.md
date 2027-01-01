@@ -141,7 +141,8 @@ while true
 end
 ```
 
-`motion_pin` and `read_temperature` stand for your own hardware and code.
+`motion_pin` and `read_temperature` stand for your own hardware and code. [`sensors.rb`](example/sensors.rb) is a whole
+program that you can try without a sensor.
 
 The Home app shows the values without a home hub. Its notifications and automations need one.
 
@@ -199,8 +200,8 @@ end
 - `name`, `setup_code`, `switches` and `sensors` tell what your program gave to `HomeKit::Accessory`.
 
 [`gpio.rb`](test/mock/gpio.rb) and [`rmt.rb`](test/mock/rmt.rb) in the same directory keep what a program wrote to each
-pin. They have only the methods shown here and in the example. If your program uses other hardware, write a small class
-like them for it.
+pin. To play an input, such as a key, set its level in the test: `GPIO.pins[17] = 0`. They have only the methods that
+the examples use. If your program uses other hardware, write a small class like them for it.
 
 To run a test, save it in `test` with a name that ends in `_test.rb`. Then, in this repository, with
 [picorake](https://github.com/minishibakobo/picorake), CRuby 4 and Bundler:

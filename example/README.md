@@ -69,6 +69,10 @@ picorake build
 picorake flash
 ```
 
+[`sensors.rb`](sensors.rb) is another program for the same board, with the light and three sensors that a key plays. To
+build it in place of `app.rb`, name it: `picorake "build[example/sensors.rb]"`. [Check the sensors on a
+board](../docs/check-on-a-board.md) tells what you should see.
+
 To start over or change the Wi-Fi, remove the device in the Home app and begin again from step 2.
 
 The board keeps the Wi-Fi password unencrypted. Before you give it away, repeat step 2.
@@ -88,17 +92,17 @@ The scripts need a board that connects through the chip's own USB port, not thro
 `setup` from step 1 must have run. There are two tests:
 
 ```sh
-picorake test:app    # the program only
+picorake test:app    # the programs only
 picorake test        # the whole firmware
 ```
 
-`test:app` runs [`app.rb`](app.rb) on your computer with a pretend HomeKit, and checks what the LEDs show after a tap in
-the Home app. It needs no ESP-IDF. The first run builds PicoRuby for the test, which needs a C compiler and OpenSSL with
-its headers; on a Mac, `brew install openssl`. If you change `app.rb`, change its test too:
-[`example_app_test.rb`](../test/example_app_test.rb).
-[Testing your program](../README.md#testing-your-program) shows how to write one.
+`test:app` runs [`app.rb`](app.rb) and [`sensors.rb`](sensors.rb) on your computer with a pretend HomeKit, and checks
+what the LEDs and the Home app show. It needs no ESP-IDF. The first run builds PicoRuby for the test, which needs a C
+compiler and OpenSSL with its headers; on a Mac, `brew install openssl`. If you change `app.rb`, change its test too:
+[`example_app_test.rb`](../test/example_app_test.rb). [Testing your program](../README.md#testing-your-program) shows
+how to write one.
 
 `test` builds a firmware with a test program, runs it in Espressif's QEMU with
-[boardless](https://github.com/minishibakobo/boardless), and plays the iPhone's part: it pairs, taps the switches,
-restarts and removes the pairing. It downloads QEMU the first time. If QEMU does not start, the test names the libraries
-to install.
+[boardless](https://github.com/minishibakobo/boardless), and plays the iPhone's part: it pairs, taps the switches, reads
+the sensors, restarts and removes the pairing. It downloads QEMU the first time. If QEMU does not start, the test names
+the libraries to install.
