@@ -211,7 +211,10 @@ end
 
 port, *accessories = ARGV
 root = "#{File.dirname(__FILE__)}/../app"
-abort "run picorake build first" unless File.exist?("#{root}/wasm/picoruby.wasm")
+unless File.exist?("#{root}/wasm/picoruby.wasm")
+  $stderr.puts "run picorake build first"
+  exit 1
+end
 begin
   Relay.new(port.to_i, accessories, root).run
 rescue Interrupt

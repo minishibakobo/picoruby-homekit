@@ -1,5 +1,7 @@
 # Checks the relay on PicoRuby. ruby test/relay.rb PICORUBY_COMMAND
+require "open3"
 require "openssl"
+require "tmpdir"
 require_relative "step"
 
 ECHO = TCPServer.new("127.0.0.1", 0)
@@ -47,6 +49,13 @@ end
 
 def expect(expected, actual) = expected == actual || raise("expected #{expected}, got #{actual}")
 
+step("without the build it says what to do") do
+  Dir.mktmpdir do |hub|
+    FileUtils.cp_r("#{__dir__}/../relay", hub)
+    said, status = Open3.capture2e(ARGV.fetch(0), "#{hub}/relay/relay.rb", free_port.to_s)
+    raise said unless said == "run picorake build first\n" && status.exitstatus == 1
+  end
+end
 step("the page and its parts are served") do
   expect 200, status("/")
   expect 200, status("/boot.rb")
