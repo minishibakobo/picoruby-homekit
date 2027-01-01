@@ -1,0 +1,4 @@
+/build/
+/app/wasm/
+/Gemfile.lock
+/build_config/*.lock

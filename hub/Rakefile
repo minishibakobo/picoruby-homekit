@@ -1,0 +1,93 @@
+PICORUBY_URL = "https://github.com/picoruby/picoruby.git"
+PICORUBY_COMMIT = "512e7e48c8ad395f906c2b67b335f9fbbe57712d"
+PICORUBY_SUBMODULES = %w[
+  mrbgems/mruby-bin-mrbc mrbgems/mruby-compiler mrbgems/picoruby-machine/lib/estalloc mrbgems/picoruby-mruby/lib/mruby
+  mrbgems/picoruby-mrubyc/lib/mrubyc
+]
+
+HUB = Dir.pwd
+PICORUBY = "#{HUB}/build/picoruby"
+WASM = "#{PICORUBY}/build/picoruby-hub/bin"
+COMMAND = "#{PICORUBY}/build/picoruby-test/bin/picoruby"
+EMSDK = ENV["EMSDK"] || "#{ENV["HOME"]}/emsdk"
+PORT = ENV["PORT"] || "8877"
+
+def host_environment
+  bin = RbConfig::CONFIG["bindir"]
+  environment = { "PATH" => "#{bin}:#{ENV["PATH"]}", "LC_ALL" => "C.UTF-8" }
+  return environment unless RUBY_PLATFORM.include?("darwin")
+  openssl = IO.popen(["brew", "--prefix", "openssl"]) { |io| io.read }.chomp
+  environment.merge("CPATH" => "#{openssl}/include", "LIBRARY_PATH" => "#{openssl}/lib")
+end
+
+def make_picoruby(config, *command)
+  abort "run picorake setup first" unless File.directory?(PICORUBY)
+  environment = host_environment.merge("MRUBY_CONFIG" => "#{HUB}/build_config/#{config}.rb")
+  sh environment, *command, "#{RbConfig::CONFIG["bindir"]}/rake", chdir: PICORUBY
+end
+
+desc "Download PicoRuby into build, and the gems of the test"
+task :setup do
+  mkdir_p "#{HUB}/build"
+  sh "git", "init", "-q", PICORUBY unless File.directory?("#{PICORUBY}/.git")
+  sh "git", "-C", PICORUBY, "fetch", "-q", "--depth", "1", PICORUBY_URL, PICORUBY_COMMIT
+  sh "git", "-C", PICORUBY, "checkout", "-q", "-f", "--detach", PICORUBY_COMMIT
+  sh "git", "-C", PICORUBY, "submodule", "--quiet", "update", "--init", "--depth", "1", *PICORUBY_SUBMODULES
+  sh host_environment, "#{RbConfig::CONFIG["bindir"]}/bundle", "install", chdir: PICORUBY
+  sh host_environment, "#{RbConfig::CONFIG["bindir"]}/bundle", "install", chdir: HUB
+end
+
+namespace :build do
+  desc "Build PicoRuby for this computer, which runs the relay"
+  task :host do
+    make_picoruby "host"
+  end
+
+  desc "Build PicoRuby for the browser into app/wasm"
+  task :wasm do
+    make_picoruby "wasm", "bash", "-c", '[ -f "$0" ] && . "$0" 2>/dev/null; exec "$@"', "#{EMSDK}/emsdk_env.sh"
+    mkdir_p "#{HUB}/app/wasm"
+    cp "#{WASM}/picoruby.js", "#{HUB}/app/wasm/picoruby.js"
+    cp "#{WASM}/picoruby.wasm", "#{HUB}/app/wasm/picoruby.wasm"
+    cp "#{PICORUBY}/mrbgems/picoruby-wasm/npm/picoruby/dist/init.iife.js", "#{HUB}/app/wasm/init.iife.js"
+  end
+
+  desc "Build the firmware of the test for QEMU; run picorake setup in the repository first"
+  task :firmware do
+    ruby "test/firmware.rb"
+  end
+end
+
+desc "Build all that the hub runs on"
+task build: ["build:host", "build:wasm"]
+
+desc "Open the hub to your browser. Name the accessories that it may reach: serve[192.168.1.20:80]"
+task :serve, [:accessories] do |_, args|
+  accessories = args[:accessories].to_s.split(" ")
+  system(COMMAND, "relay/relay.rb", PORT, *accessories) or exit 1
+end
+
+desc "Open the hub with an accessory in QEMU, to try it without a board"
+task :demo do
+  system(RbConfig.ruby, "test/demo.rb", COMMAND, PORT) or exit 1
+end
+
+desc "Run all tests"
+task test: ["test:gem", "test:relay", "test:browser"]
+
+namespace :test do
+  desc "Check the mrbgem on this computer"
+  task :gem do
+    ruby "test/picotest.rb", PICORUBY, COMMAND
+  end
+
+  desc "Check the relay"
+  task :relay do
+    ruby "test/relay.rb", COMMAND
+  end
+
+  desc "Check the hub in a headless browser against the firmware in QEMU"
+  task :browser do
+    sh host_environment, "#{RbConfig::CONFIG["bindir"]}/bundle", "exec", "ruby", "test/browser.rb", COMMAND
+  end
+end

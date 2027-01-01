@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoRuby hub</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --line: #8886; --on: #c8790a; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  section { border-top: 1px solid var(--line); padding: 1rem 0; }
+  button, input, select { font: inherit; padding: .5rem .75rem; }
+  form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  label { display: grid; gap: .25rem; }
+  .status { margin: .25rem 0 .75rem; opacity: .75; }
+  .switch { display: flex; justify-content: space-between; width: 100%; margin: .5rem 0; border: 1px solid var(--line);
+            border-radius: .5rem; background: none; color: inherit; cursor: pointer; }
+  .switch::after { content: "off"; }
+  .switch[aria-checked="true"] { border-color: var(--on); box-shadow: inset .3rem 0 var(--on); }
+  .switch[aria-checked="true"]::after { content: "on"; font-weight: bold; }
+  #log { white-space: pre-wrap; font: .85rem/1.5 ui-monospace, monospace; max-height: 14rem; overflow: auto; }
+</style>
+<h1>PicoRuby hub</h1>
+<div id="accessories"></div>
+<section>
+  <form id="add">
+    <label>Accessory <select id="address" required></select></label>
+    <label>Setup code <input id="code" required size="12" placeholder="XXX-XX-XXX" pattern="\d{3}-\d{2}-\d{3}"
+      autocomplete="off"></label>
+    <button id="pair" disabled>Pair</button>
+  </form>
+</section>
+<section><div id="log" role="log">Starting PicoRuby…</div></section>
+<script type="text/ruby" src="boot.rb"></script>
+<script src="wasm/init.iife.js"></script>
+</html>
