@@ -69,9 +69,9 @@ task :setup do
   end
 end
 
-desc "Build the firmware with example/app.rb in it"
-task :build do
-  build "dualkey", "#{EXAMPLE}/app.rb", "#{EXAMPLE}/firmware/sdkconfig.usb"
+desc "Build the firmware with example/app.rb in it, or with the program you name"
+task :build, [:program] do |_, args|
+  build "dualkey", args[:program] || "#{EXAMPLE}/app.rb", "#{EXAMPLE}/firmware/sdkconfig.usb"
 end
 
 desc "Write the firmware; the board keeps its Wi-Fi and pairing"
@@ -98,7 +98,7 @@ task :test do
 end
 
 namespace :test do
-  desc "Check example/app.rb with a pretend HomeKit, without a board or ESP-IDF"
+  desc "Check the programs in example/ with a pretend HomeKit, without a board or ESP-IDF"
   task :app do
     abort "run picorake setup first" unless File.directory?(PICORUBY)
     picoruby = "#{WORK}/picotest/picoruby-test/bin/picoruby"

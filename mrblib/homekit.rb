@@ -7,7 +7,7 @@ module HomeKit
 
     def initialize(name)
       @name = name
-      @value = _value(self.class::FIRST)
+      update(self.class::FIRST)
     end
 
     def update(value)
@@ -93,10 +93,8 @@ module HomeKit
 
     def start
       HomeKit._setup(@name, @setup_code, @setup_id, version) or raise Error, "setup of #{@name} failed"
-      @by_id = {}
       @services.each do |service|
-        id = service._add or raise Error, "no room for #{service.name}"
-        @by_id[id] = service
+        service._add or raise Error, "no room for #{service.name}"
       end
       HomeKit._start or raise Error, "start of #{@name} failed"
       self
@@ -104,7 +102,7 @@ module HomeKit
 
     def process
       while write = HomeKit._take_write
-        @by_id[write[0]].write(write[1])
+        @services[write[0]].write(write[1])
       end
     end
 

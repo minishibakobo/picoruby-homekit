@@ -12,7 +12,8 @@ module HomeKit
     attr_reader :name, :setup_code
 
     def initialize(program = nil, &block)
-      @services = []
+      @switches = {}
+      @sensors = {}
       @values = []
       @writes = []
       HomeKit.mock = self
@@ -31,20 +32,20 @@ module HomeKit
 
     # What the Home app shows for a switch.
     def on?(name)
-      @values[id_of(name, true)]
+      @values[id_of(name, @switches)]
     end
 
     # What the Home app shows for a sensor.
     def value(name)
-      @values[id_of(name, false)]
+      @values[id_of(name, @sensors)]
     end
 
     def switches
-      names(true)
+      @switches.keys
     end
 
     def sensors
-      names(false)
+      @sensors.keys
     end
 
     # From here on, what the program calls through HomeKit::Accessory.
@@ -57,10 +58,10 @@ module HomeKit
     end
 
     def add(kind, name, value)
-      return nil if @services.size == MAX_SERVICES
-      @services << [kind == Switch::KIND, name]
+      return nil if @values.size == MAX_SERVICES
+      (kind == Switch::KIND ? @switches : @sensors)[name] = @values.size
       @values << value
-      @services.size - 1
+      @values.size - 1
     end
 
     # The program gets nil once before it stops here, so that the rest of its loop runs too.
@@ -79,7 +80,7 @@ module HomeKit
     private
 
     def write(name, value)
-      id = id_of(name, true)
+      id = id_of(name, @switches)
       @values[id] = value
       @writes << [id, value]
       @idle = false
@@ -92,13 +93,8 @@ module HomeKit
       self
     end
 
-    def names(switch)
-      @services.select { |service| service[0] == switch }.map { |service| service[1] }
-    end
-
-    def id_of(name, switch)
-      @services.index([switch, name]) or
-        raise ArgumentError, "no #{switch ? "switch" : "sensor"} #{name} in #{names(switch).inspect}"
+    def id_of(name, among)
+      among[name] or raise ArgumentError, "no #{name} in #{among.keys.inspect}"
     end
 
     def go_on

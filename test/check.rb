@@ -34,21 +34,29 @@ def calls = BOARD.log.scan(/\[RUBY\] (ON|OFF)/).map { |(name)| name == "ON" }
 
 def writes_reach(controller, values)
   before = calls.size
-  aid, iid = controller.switches.first
-  values.each { |value| controller.write(aid, iid, value) }
+  switch = controller.switches.first
+  values.each { |value| controller.write(*switch, value) }
   BOARD.wait_until("block for every write", timeout: 10) { calls.size >= before + values.size }
   sleep 0.5
   raise "wrote #{values}, called #{calls.drop(before)}" unless calls.drop(before) == values
-  raise "the switch reads back wrong" unless [values.last, values.last ? 1 : 0].include?(controller.read(aid, iid))
+  expect([values.last], read_all(controller, [switch]))
 end
 
-def shows(controller, sensors, expected)
-  read = sensors.map { |sensor| controller.read(*sensor) }
-  raise "expected #{expected}, read #{read}" unless same?(read, expected)
+# A controller may get 1 and 0 for true and false, and a number that is off by the float's precision.
+def expect(expected, values)
+  same = values.zip(expected).all? do |value, wanted|
+    wanted.is_a?(Numeric) ? (value - wanted).abs < 0.01 : [wanted, wanted ? 1 : 0].include?(value)
+  end
+  raise "expected #{expected}, got #{values}" unless same
 end
 
-def same?(values, expected)
-  values.zip(expected).all? { |value, wanted| wanted.is_a?(Numeric) ? (value - wanted).abs < 0.01 : [wanted, wanted ? 1 : 0].include?(value) }
+def read_all(controller, characteristics) = characteristics.map { |characteristic| controller.read(*characteristic) }
+
+# Waits until the accessory has told a change of each one. Returns the values.
+def told(controller, characteristics)
+  values = {}
+  controller.changes.each { |aid, iid, value| values[[aid, iid]] = value } until (characteristics - values.keys).empty?
+  values.values_at(*characteristics)
 end
 
 controller = HAP::Controller.new(Boardless::HOST, PORT)
@@ -68,11 +76,11 @@ rescue HAP::Error => e
 end
 step("open the encrypted session") { controller.connect }
 step("ON and OFF reach their blocks") { writes_reach(controller, [true, false]) }
-SENSORS = { temperature: "11", humidity: "10", motion: "22" }.freeze
+TEMPERATURE, HUMIDITY, MOTION = "11", "10", "22"
 sensors = []
 step("the sensors show the values that the program starts with") do
-  sensors = SENSORS.values.map { |type| controller.find(type).fetch(0) }
-  shows(controller, sensors, [21.5, 46, false])
+  sensors = [TEMPERATURE, HUMIDITY, MOTION].map { |type| controller.find(type).fetch(0) }
+  expect([21.5, 46, false], read_all(controller, sensors))
 end
 step("a second switch reaches its own block") do
   controller.write(*controller.switches.fetch(1), true)
@@ -84,9 +92,8 @@ step("a change by the program reaches the controller and runs no block") do
   before = calls.size
   [false, true, false].each do |value|
     controller.write(*fan, value)
-    told = controller.changes
-    raise "wrote #{value}, told #{told}" unless told.map { |aid, iid, on| [aid, iid, on == true || on == 1] } == [[*lamp, value]]
-    raise "the switch reads back wrong" unless [value, value ? 1 : 0].include?(controller.read(*lamp))
+    expect([value], told(controller, [lamp]))
+    expect([value], read_all(controller, [lamp]))
   end
   raise "a block ran" unless calls.size == before
 end
@@ -95,10 +102,8 @@ step("changes of the sensors reach the controller, below zero too") do
   sensors.each { |sensor| controller.subscribe(*sensor) }
   { true => [-12.3, 100, true], false => [3, 0, false] }.each do |on, expected|
     controller.write(*fan, on)
-    told = {}
-    controller.changes.each { |aid, iid, value| told[[aid, iid]] = value } until sensors.all? { |sensor| told.key?(sensor) }
-    raise "expected #{expected}, told #{told}" unless same?(told.values_at(*sensors), expected)
-    shows(controller, sensors, expected)
+    expect(expected, told(controller, sensors))
+    expect(expected, read_all(controller, sensors))
   end
 end
 step("two hundred writes reach them in order") { 20.times { writes_reach(controller, [true, false] * 5) } }
