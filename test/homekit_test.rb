@@ -1,6 +1,6 @@
 class HomeKitTest < Picotest::Test
-  def accessory(*switches)
-    HomeKit::Accessory.new("Desk", *switches, setup_code: "482-15-937")
+  def accessory(*services)
+    HomeKit::Accessory.new("Desk", *services, setup_code: "482-15-937")
   end
 
   def test_each_switch_runs_its_own_block
@@ -50,9 +50,38 @@ class HomeKitTest < Picotest::Test
     assert_equal true, home.on?("Lamp")
   end
 
-  def test_a_ninth_switch_is_refused
-    switches = (1..9).map { |number| HomeKit::Switch.new("Switch #{number}") }
-    assert_raise(HomeKit::Error) { HomeKit::Mock.new { accessory(*switches).run } }
+  def test_sensors_show_what_the_program_tells
+    room = HomeKit::TemperatureSensor.new("Room").update(21.46)
+    air = HomeKit::HumiditySensor.new("Air")
+    hall = HomeKit::MotionSensor.new("Hall")
+    home = HomeKit::Mock.new { accessory(HomeKit::Switch.new("Lamp"), room, air, hall).run }
+    assert_equal ["Lamp"], home.switches
+    assert_equal ["Room", "Air", "Hall"], home.sensors
+    assert_equal [21.5, 0.0, false], home.sensors.map { |name| home.value(name) }
+    room.update(-12.34)
+    air.update(45.6)
+    hall.update(true)
+    assert_equal [-12.3, 46.0, true], home.sensors.map { |name| home.value(name) }
+  end
+
+  def test_a_value_that_a_sensor_cannot_show_is_refused_and_the_last_one_stays
+    room = HomeKit::TemperatureSensor.new("Room").update(20)
+    air = HomeKit::HumiditySensor.new("Air").update(50)
+    home = HomeKit::Mock.new { accessory(room, air).run }
+    [nil, "20", -101, 101, 0.0 / 0.0].each { |value| assert_raise(ArgumentError) { room.update(value) } }
+    [-1, 101].each { |value| assert_raise(ArgumentError) { air.update(value) } }
+    assert_equal 20.0, home.value("Room")
+    assert_equal 50.0, home.value("Air")
+  end
+
+  def test_a_sensor_cannot_be_tapped
+    home = HomeKit::Mock.new { accessory(HomeKit::MotionSensor.new("Hall")).run }
+    assert_raise(ArgumentError) { home.turn_on("Hall") }
+  end
+
+  def test_a_ninth_switch_or_sensor_is_refused
+    services = (1..8).map { |number| HomeKit::Switch.new("Switch #{number}") } << HomeKit::MotionSensor.new("Hall")
+    assert_raise(HomeKit::Error) { HomeKit::Mock.new { accessory(*services).run } }
   end
 
   def test_an_unknown_switch_cannot_be_tapped

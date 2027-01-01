@@ -21,10 +21,13 @@ Run this on an ESP32-S3 board whose firmware has picoruby-homekit, add the board
 there. Turn it on, and the block runs on the board.
 
 A lamp, a fan, a pump, a machine you built: if PicoRuby can drive it on your board, the Home app can turn it on and off.
+It can also show what your sensors measure: the temperature, the humidity, and whether something moves.
+
 The iPhone and the board talk directly over your Wi-Fi, so you need no server, no cloud account and no home hub.
 
 picoruby-homekit is an mrbgem, a library that you build into [PicoRuby](https://github.com/picoruby/picoruby), the small
-Ruby for microcontrollers. HomeKit has many kinds of accessories; this mrbgem supports switches today.
+Ruby for microcontrollers. HomeKit has many kinds of accessories; this mrbgem supports switches, and sensors for
+temperature, humidity and motion.
 
 To see it work first, try the [example](example/README.md), a complete firmware for one board.
 
@@ -104,14 +107,52 @@ lamp.update(false)    # the Home app shows it off
 `update` runs neither block. Call it before `run` to choose what the switch shows when the board starts; otherwise it is
 off.
 
+### Sensors
+
+Your program reads the sensor, with any library you like, and tells the value with `update`. The Home app shows it.
+
+```ruby
+room = HomeKit::TemperatureSensor.new("Room")
+air  = HomeKit::HumiditySensor.new("Air")
+hall = HomeKit::MotionSensor.new("Hall")
+
+room.update(21.5)     # degrees Celsius, from -100 to 100
+air.update(46)        # percent, from 0 to 100
+hall.update(true)     # true while something moves
+```
+
+Temperatures are rounded to 0.1 degrees, and humidity to 1 percent. A number outside the range, or anything that is not a
+number, raises `ArgumentError`, and the Home app keeps the last value.
+
+Call `update` before `run` or `start` too. Until the first one, the Home app shows 0 degrees, 0 percent and no motion.
+
+After that, call it whenever you have a new value, in a loop of your own:
+
+```ruby
+desk = HomeKit::Accessory.new("Desk", room, hall, setup_code: "482-15-937").start
+turns = 0
+
+while true
+  desk.process
+  hall.update(motion_pin.high?)
+  room.update(read_temperature) if turns % 500 == 0    # about every 10 seconds
+  turns += 1
+  sleep_ms 20
+end
+```
+
+`motion_pin` and `read_temperature` stand for your own hardware and code.
+
+The Home app shows the values without a home hub. Its notifications and automations need one.
+
 ### The accessory
 
 ```ruby
 HomeKit::Accessory.new("Desk", lamp, fan, setup_code: "482-15-937").run
 ```
 
-An accessory is what you add to the Home app. It holds up to 8 switches. Choose your own `setup_code` in the form
-`XXX-XX-XXX`, all digits.
+An accessory is what you add to the Home app. It holds up to 8 switches and sensors in all. Choose your own `setup_code`
+in the form `XXX-XX-XXX`, all digits.
 
 `run` never returns. If your program has other work to do, call `start`, then call `process` often:
 
@@ -135,7 +176,7 @@ If the correct code is rejected, enter it again. This happens about once in 256 
 
 ## Testing your program
 
-You can check your switches on your computer, without a board and without changing your program. The tests are for
+You can check your switches and sensors on your computer, without a board and without changing your program. The tests are for
 [Picotest](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-picotest), and
 [`test/mock/homekit.rb`](test/mock/homekit.rb) plays the Home app:
 
@@ -154,8 +195,8 @@ end
 - `HomeKit::Mock.run` runs your program until it waits for the Home app. The program must call `run`, or call `process`
   in a loop.
 - `turn_on` and `turn_off` tap the switch with that name, and return after its block has run.
-- `on?` tells what the Home app shows for a switch. `name`, `setup_code` and `switches` tell what your program gave to
-  `HomeKit::Accessory`.
+- `on?` tells what the Home app shows for a switch, and `value` what it shows for a sensor: `home.value("Room")`.
+- `name`, `setup_code`, `switches` and `sensors` tell what your program gave to `HomeKit::Accessory`.
 
 [`gpio.rb`](test/mock/gpio.rb) and [`rmt.rb`](test/mock/rmt.rb) in the same directory keep what a program wrote to each
 pin. They have only the methods shown here and in the example. If your program uses other hardware, write a small class

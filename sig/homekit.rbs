@@ -2,17 +2,32 @@ module HomeKit
   class Error < StandardError
   end
 
-  class Switch
+  class Service
     attr_reader name: String
     def initialize: (String name) -> void
+  end
+
+  class Switch < Service
     def on: () { () -> void } -> self
     def off: () { () -> void } -> self
     def write: (bool value) -> void
     def update: (bool value) -> self
   end
 
+  class MotionSensor < Service
+    def update: (bool detected) -> self
+  end
+
+  class TemperatureSensor < Service
+    def update: (Integer | Float celsius) -> self
+  end
+
+  class HumiditySensor < Service
+    def update: (Integer | Float percent) -> self
+  end
+
   class Accessory
-    def initialize: (String name, *Switch switches, setup_code: String, ?setup_id: String) -> void
+    def initialize: (String name, *Service services, setup_code: String, ?setup_id: String) -> void
     def start: () -> self
     def process: () -> void
     def run: () -> void

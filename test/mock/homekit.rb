@@ -1,7 +1,7 @@
 module HomeKit
   # Plays the Home app for a program, without a board or a network.
   class Mock
-    MAX_SWITCHES = 8
+    MAX_SERVICES = 8
     MAX_TURNS = 10
 
     # Runs the program in the file until it waits for the Home app.
@@ -9,11 +9,11 @@ module HomeKit
       new(eval("Proc.new do\n#{File.read(path)}\nend", nil, path, 0))
     end
 
-    attr_reader :name, :setup_code, :switches
+    attr_reader :name, :setup_code
 
     def initialize(program = nil, &block)
-      @switches = []
-      @states = {}
+      @services = []
+      @values = []
       @writes = []
       HomeKit.mock = self
       @program = Fiber.new(&(program || block))
@@ -29,9 +29,22 @@ module HomeKit
       write(name, false)
     end
 
-    # What the Home app shows.
+    # What the Home app shows for a switch.
     def on?(name)
-      @states[id_of(name)]
+      @values[id_of(name, true)]
+    end
+
+    # What the Home app shows for a sensor.
+    def value(name)
+      @values[id_of(name, false)]
+    end
+
+    def switches
+      names(true)
+    end
+
+    def sensors
+      names(false)
     end
 
     # From here on, what the program calls through HomeKit::Accessory.
@@ -43,12 +56,11 @@ module HomeKit
       true
     end
 
-    def add_switch(name, on)
-      return nil if @switches.size == MAX_SWITCHES
-      @switches << name
-      id = @switches.size - 1
-      @states[id] = on
-      id
+    def add(kind, name, value)
+      return nil if @services.size == MAX_SERVICES
+      @services << [kind == Switch::KIND, name]
+      @values << value
+      @services.size - 1
     end
 
     # The program gets nil once before it stops here, so that the rest of its loop runs too.
@@ -59,16 +71,16 @@ module HomeKit
       write
     end
 
-    def update(id, on)
-      @states[id] = on
+    def update(id, value)
+      @values[id] = value
       true
     end
 
     private
 
     def write(name, value)
-      id = id_of(name)
-      @states[id] = value
+      id = id_of(name, true)
+      @values[id] = value
       @writes << [id, value]
       @idle = false
       turns = 0
@@ -80,8 +92,13 @@ module HomeKit
       self
     end
 
-    def id_of(name)
-      @switches.index(name) or raise ArgumentError, "no switch #{name} in #{@switches.inspect}"
+    def names(switch)
+      @services.select { |service| service[0] == switch }.map { |service| service[1] }
+    end
+
+    def id_of(name, switch)
+      @services.index([switch, name]) or
+        raise ArgumentError, "no #{switch ? "switch" : "sensor"} #{name} in #{names(switch).inspect}"
     end
 
     def go_on
@@ -97,8 +114,8 @@ module HomeKit
       mock.setup(name, setup_code)
     end
 
-    def _add_switch(name, on)
-      mock.add_switch(name, on)
+    def _add(kind, name, value)
+      mock.add(kind, name, value)
     end
 
     def _start
@@ -109,8 +126,8 @@ module HomeKit
       mock.take_write
     end
 
-    def _update(id, on)
-      mock.update(id, on)
+    def _update(id, value)
+      mock.update(id, value)
     end
   end
 end

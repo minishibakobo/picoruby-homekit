@@ -192,8 +192,6 @@ module HAP
   end
 
   class Controller
-    ON = /\A(?:00000025-0000-1000-8000-0026BB765291|25)\z/i
-
     def initialize(host, port, id: "11111111-2222-3333-4444-555555555555", key: OpenSSL::PKey.generate_key("ED25519"))
       @host, @port, @id, @key = host, port, id, key
     end
@@ -253,11 +251,14 @@ module HAP
       JSON.parse(body).fetch("accessories")
     end
 
-    def switches
+    def switches = find("25")
+
+    # Returns [aid, iid] of each characteristic of the type, a short UUID such as "25".
+    def find(type)
+      pattern = /\A0*#{type}(?:-0000-1000-8000-0026BB765291)?\z/i
       accessories.flat_map do |accessory|
-        accessory["services"].filter_map do |service|
-          found = service["characteristics"].find { |c| ON.match?(c["type"]) }
-          [accessory["aid"], found["iid"]] if found
+        accessory["services"].flat_map do |service|
+          service["characteristics"].filter_map { |c| [accessory["aid"], c["iid"]] if pattern.match?(c["type"]) }
         end
       end
     end

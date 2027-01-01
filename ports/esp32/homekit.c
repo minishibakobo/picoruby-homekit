@@ -36,7 +36,7 @@
 #include <hap_apple_servs.h>
 
 #define WRITE_QUEUE_LENGTH 16
-#define MAX_SWITCHES 8
+#define MAX_SERVICES 8
 #define START_TASK_STACK 4096
 
 #ifndef HOMEKIT_TRANSPORT
@@ -45,8 +45,11 @@
 
 static QueueHandle_t writes;
 static hap_acc_t *accessory;
-static hap_char_t *switches[MAX_SWITCHES];
-static int switch_count;
+static struct {
+  homekit_kind_t kind;
+  hap_char_t *value;
+} services[MAX_SERVICES];
+static int service_count;
 
 static int
 identify(hap_acc_t *acc)
@@ -104,21 +107,48 @@ HOMEKIT_setup(const char *name, const char *setup_code, const char *setup_id, co
   return hap_set_setup_id(setup_id) == HAP_SUCCESS;
 }
 
-int
-HOMEKIT_add_switch(const char *name, bool on)
+static hap_serv_t *
+create_service(homekit_kind_t kind, float value, const char **uuid)
 {
-  if (!accessory || switch_count == MAX_SWITCHES) return -1;
-  hap_serv_t *service = hap_serv_switch_create(on);
+  switch (kind) {
+    case HOMEKIT_SWITCH:
+      *uuid = HAP_CHAR_UUID_ON;
+      return hap_serv_switch_create(value != 0);
+    case HOMEKIT_MOTION_SENSOR:
+      *uuid = HAP_CHAR_UUID_MOTION_DETECTED;
+      return hap_serv_motion_sensor_create(value != 0);
+    case HOMEKIT_TEMPERATURE_SENSOR:
+      *uuid = HAP_CHAR_UUID_CURRENT_TEMPERATURE;
+      return hap_serv_temperature_sensor_create(value);
+    case HOMEKIT_HUMIDITY_SENSOR:
+      *uuid = HAP_CHAR_UUID_CURRENT_RELATIVE_HUMIDITY;
+      return hap_serv_humidity_sensor_create(value);
+  }
+  return NULL;
+}
+
+int
+HOMEKIT_add(homekit_kind_t kind, const char *name, float value)
+{
+  if (!accessory || service_count == MAX_SERVICES) return -1;
+  const char *uuid;
+  hap_serv_t *service = create_service(kind, value, &uuid);
   if (!service) return -1;
   if (hap_serv_add_char(service, hap_char_name_create((char *)name)) != HAP_SUCCESS) {
     hap_serv_delete(service);
     return -1;
   }
-  hap_serv_set_priv(service, (void *)(intptr_t)switch_count);
-  hap_serv_set_write_cb(service, on_switch_write);
+  hap_char_t *characteristic = hap_serv_get_char_by_uuid(service, uuid);
+  if (kind == HOMEKIT_SWITCH) {
+    hap_serv_set_priv(service, (void *)(intptr_t)service_count);
+    hap_serv_set_write_cb(service, on_switch_write);
+  }
+  // The SDK starts at 0 degrees and refuses anything colder.
+  if (kind == HOMEKIT_TEMPERATURE_SENSOR) hap_char_float_set_constraints(characteristic, -100.0, 100.0, 0.1);
   hap_acc_add_serv(accessory, service);
-  switches[switch_count] = hap_serv_get_char_by_uuid(service, HAP_CHAR_UUID_ON);
-  return switch_count++;
+  services[service_count].kind = kind;
+  services[service_count].value = characteristic;
+  return service_count++;
 }
 
 typedef struct {
@@ -157,9 +187,12 @@ HOMEKIT_take_write(homekit_write_t *write)
 }
 
 bool
-HOMEKIT_update(int switch_id, bool on)
+HOMEKIT_update(int id, float value)
 {
-  if (switch_id < 0 || switch_id >= switch_count) return false;
-  hap_val_t value = { .b = on };
-  return hap_char_update_val(switches[switch_id], &value) == HAP_SUCCESS;
+  if (id < 0 || id >= service_count) return false;
+  homekit_kind_t kind = services[id].kind;
+  hap_val_t val = { 0 };
+  if (kind == HOMEKIT_SWITCH || kind == HOMEKIT_MOTION_SENSOR) val.b = value != 0;
+  else val.f = value;
+  return hap_char_update_val(services[id].value, &val) == HAP_SUCCESS;
 }

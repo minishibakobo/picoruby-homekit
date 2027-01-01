@@ -42,6 +42,15 @@ def writes_reach(controller, values)
   raise "the switch reads back wrong" unless [values.last, values.last ? 1 : 0].include?(controller.read(aid, iid))
 end
 
+def shows(controller, sensors, expected)
+  read = sensors.map { |sensor| controller.read(*sensor) }
+  raise "expected #{expected}, read #{read}" unless same?(read, expected)
+end
+
+def same?(values, expected)
+  values.zip(expected).all? { |value, wanted| wanted.is_a?(Numeric) ? (value - wanted).abs < 0.01 : [wanted, wanted ? 1 : 0].include?(value) }
+end
+
 controller = HAP::Controller.new(Boardless::HOST, PORT)
 
 step("boot to HAP Started with an IP") { start { BOARD.boot } }
@@ -59,6 +68,12 @@ rescue HAP::Error => e
 end
 step("open the encrypted session") { controller.connect }
 step("ON and OFF reach their blocks") { writes_reach(controller, [true, false]) }
+SENSORS = { temperature: "11", humidity: "10", motion: "22" }.freeze
+sensors = []
+step("the sensors show the values that the program starts with") do
+  sensors = SENSORS.values.map { |type| controller.find(type).fetch(0) }
+  shows(controller, sensors, [21.5, 46, false])
+end
 step("a second switch reaches its own block") do
   controller.write(*controller.switches.fetch(1), true)
   BOARD.wait_for("[RUBY] FAN ON", timeout: 10)
@@ -74,6 +89,17 @@ step("a change by the program reaches the controller and runs no block") do
     raise "the switch reads back wrong" unless [value, value ? 1 : 0].include?(controller.read(*lamp))
   end
   raise "a block ran" unless calls.size == before
+end
+step("changes of the sensors reach the controller, below zero too") do
+  fan = controller.switches.fetch(1)
+  sensors.each { |sensor| controller.subscribe(*sensor) }
+  { true => [-12.3, 100, true], false => [3, 0, false] }.each do |on, expected|
+    controller.write(*fan, on)
+    told = {}
+    controller.changes.each { |aid, iid, value| told[[aid, iid]] = value } until sensors.all? { |sensor| told.key?(sensor) }
+    raise "expected #{expected}, told #{told}" unless same?(told.values_at(*sensors), expected)
+    shows(controller, sensors, expected)
+  end
 end
 step("two hundred writes reach them in order") { 20.times { writes_reach(controller, [true, false] * 5) } }
 step("mDNS announces it is paired") { BOARD.wait_until("sf=0") { announced("sf") == "0" } }
