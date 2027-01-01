@@ -12,7 +12,7 @@ OTHER = "127.0.0.1:#{ACCEPTING.addr[1]}"
 # Its queue of connections is full, so the next one waits for an answer.
 FULL = Socket.new(:INET, :STREAM)
 FULL.bind(Addrinfo.tcp("127.0.0.1", 0))
-FULL.listen(0)
+FULL.listen(1)
 WAITING = Array.new(8) { Socket.new(:INET, :STREAM).tap { |socket| socket.connect_nonblock(FULL.local_address, exception: false) } }
 SILENT = "127.0.0.1:#{FULL.local_address.ip_port}"
 CLOSED = "127.0.0.1:#{free_port}"
