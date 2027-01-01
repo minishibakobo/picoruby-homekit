@@ -14,27 +14,45 @@ It is not one of Apple's home hubs, and the Home app does not see it.
 A browser can neither open a TCP connection nor look for accessories. The relay does the first; you do the second, by
 giving the address. What passes through the relay is encrypted after pairing, and it does not look at it.
 
-## Try it
+## Try it on a Mac
 
-You need [picorake](https://github.com/minishibakobo/picorake), CRuby 4 with Bundler,
-[Emscripten](https://emscripten.org/docs/getting_started/downloads.html) and `brotli`. On a Mac:
-`brew install emscripten brotli openssl`.
+You need [picorake](https://github.com/minishibakobo/picorake), CRuby 4 with Bundler, and these:
 
 ```sh
-cd hub
-picorake setup
-picorake build
-picorake "serve[192.168.1.20:80]"    # the address of your accessory; separate more with spaces
+brew install emscripten brotli openssl
 ```
 
-Open the address that it prints, choose the accessory, and enter its setup code. An accessory has one owner: one that is
-in the Home app must be removed there first.
+Build it in this directory:
 
-Without an accessory, `picorake demo` runs one in QEMU. It needs the firmware of the [tests](#tests). Its code is
-`111-22-333`.
+```sh
+picorake setup
+picorake build
+```
 
-On a Mac, `dns-sd -B _hap._tcp` lists the names of accessories, and `dns-sd -L "NAME" _hap._tcp` tells the host and the
-port of one.
+### With an accessory in QEMU
+
+This needs no board, but ESP-IDF as the [example](../example/README.md) uses it, and the libraries of QEMU:
+
+```sh
+brew install libgcrypt glib pixman sdl2 libslirp
+(cd .. && picorake setup)
+picorake build:firmware
+picorake demo
+```
+
+Open <http://127.0.0.1:8877/>, choose a passphrase, and pair with the code `111-22-333`. Turn on **Lamp**: the rule turns
+on **Heater**. Turn off **Fan**: the board turns off **Lamp** by itself, and the rule follows.
+
+### With your own accessory
+
+```sh
+picorake "serve[192.168.1.20:80]"    # separate more with spaces
+```
+
+`dns-sd -B _hap._tcp` lists the names of accessories, and `dns-sd -L "NAME" _hap._tcp` tells the host and the port of
+one. An accessory has one owner: remove it from the Home app first.
+
+About once in 256 times an accessory of picoruby-homekit refuses the right code. Enter it again.
 
 ## Rules
 
@@ -50,9 +68,17 @@ have a switch of the same name, a rule moves the one that you paired first. Rule
 
 ## The keys
 
-Pairing makes a long-term key. The page keeps it in the `localStorage` of the browser, unencrypted, and nowhere else.
-Anyone who can use your browser profile can read it. If you clear the data of the site, the accessory still knows the
-lost key: reset it before you pair it again. **Remove** ends the pairing on both sides.
+Pairing makes a long-term key for each accessory. The page keeps them in the `localStorage` of the browser, sealed with
+ChaCha20-Poly1305 and a key that Argon2id makes from your passphrase. Neither the passphrase nor that key is stored, so
+the page asks for the passphrase each time you open it, and no rule runs before. The password manager of your browser can
+remember it.
+
+- This protects a copy of the browser's files. It does not protect an open page from the extensions of your browser.
+- There is no way back from a forgotten passphrase. **Forget all keys** starts over; reset each accessory then, because it
+  still knows the old key.
+- **Remove** ends the pairing on both sides.
+- Keys that the first version of this prototype stored unsealed are sealed when you choose a passphrase. The browser may
+  keep the old bytes in its files for a while. To be sure, remove the accessory and pair it again.
 
 The relay listens on `127.0.0.1` only, refuses requests from other web pages, and connects only to the addresses that you
 named.
@@ -65,10 +91,8 @@ picorake test:relay      # the relay
 picorake test:browser    # everything: a headless Chrome, the relay, and the firmware in QEMU
 ```
 
-`test:browser` needs Chrome, and the firmware of [`test/app.rb`](test/app.rb). Build that once, with ESP-IDF as the
-[example](../example/README.md) needs it:
+`test:browser` opens no window. It needs Chrome, or the path of another Chromium in `BROWSER_PATH`, and the firmware that
+`picorake build:firmware` builds from [`test/app.rb`](test/app.rb).
 
-```sh
-(cd .. && picorake setup)
-picorake build:firmware
-```
+They are tested on Linux, with Emscripten 7.0.5, Chromium and CRuby 4.0.6. The Mac, Safari, and real accessories are
+untested.

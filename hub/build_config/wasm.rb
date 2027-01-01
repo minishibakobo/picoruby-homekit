@@ -1,5 +1,5 @@
 # PicoRuby for the browser with picoruby-hap, after picoruby's own picoruby-wasm.rb. The values are explained there.
-# Without the gems that the hub does not use: funicular, sqlite3, markdown, drb and the AOT compiler.
+# It has only the gems that the hub and its rules need, which makes it a quarter smaller.
 MRuby::CrossBuild.new("picoruby-hub") do |conf|
   conf.toolchain :clang
   conf.ports :posix
@@ -15,9 +15,14 @@ MRuby::CrossBuild.new("picoruby-hub") do |conf|
   )
 
   conf.picoruby(alloc_estalloc: false)
-  conf.gembox "mruby-posix"
-  conf.gembox "stdlib"
-  conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-bigint"
-  conf.gem core: "picoruby-wasm"
+  %w[
+    task proc-ext error binding eval toplevel-ext object-ext numeric-ext kernel-ext string-ext encoding array-ext hash-ext
+    sprintf metaprog pack fiber enum-ext enumerator bigint
+  ].each { |name| conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-#{name}" }
+  conf.gem core: "picoruby-regexp"
+  # JWT brings all of Mbed TLS, and MIDI is for its synthesizer. The hub uses neither.
+  conf.gem core: "picoruby-wasm" do |spec|
+    spec.dependencies.delete_if { |one| %w[picoruby-jwt picoruby-midibase].include?(one[:gem]) }
+  end
   conf.gem gemdir: File.expand_path("../mrbgems/picoruby-hap", __dir__)
 end

@@ -37,6 +37,7 @@ class Link
           self.status = "disconnected"
         rescue StandardError => e
           self.status = "disconnected: #{e.message}"
+          @home.log("#{@address}: #{e.message}") if @removed
         end
         @wire.close if @wire
         @wire = nil

@@ -22,6 +22,15 @@ class HAPCryptoTest < Picotest::Test
     assert_equal "1a4d9bb4aebb50780a57fe8e922dfbf5ba6018236b2196a0f96d704b063f739e", hex(key)
   end
 
+  # The test of the reference implementation, P-H-C/phc-winner-argon2 src/test.c
+  def test_argon2id
+    assert_equal "9dfeb910e80bad0311fee20f9c0e2b12c17987b4cac90c2ef54d5b3021c68bfe",
+                 hex(HAP::Crypto.argon2id("password", "somesalt", 256, 2))
+    assert_equal "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
+                 hex(HAP::Crypto.argon2id("password", "somesalt", 65536, 2))
+    assert_raise(ArgumentError) { HAP::Crypto.argon2id("password", "somesalt", 7, 2) }
+  end
+
   # RFC 8439, 2.8.2
   def test_chacha20_poly1305
     key = bytes("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")

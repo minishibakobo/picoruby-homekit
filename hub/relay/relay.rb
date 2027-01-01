@@ -37,11 +37,23 @@ class Relay
     puts @accessories.empty? ? "No accessory is named, so none can be reached" : "It may reach #{@accessories.join(", ")}"
     while true
       client = server.accept
-      Task.new { visit(client) }
+      # A process of its own: an accessory that does not answer holds all tasks of the process that connects to it.
+      fork do
+        server.close
+        visit(client)
+      end
+      client.close
+      reap
     end
   end
 
   private
+
+  def reap
+    nil while Process.waitpid(-1, Process::WNOHANG)
+  rescue Errno::ECHILD
+    nil # none is left
+  end
 
   def visit(client)
     stream = Stream.new(client)

@@ -9,6 +9,7 @@ $LOAD_PATH << "#{HUB}/../example/build/boardless/lib"
 require "boardless"
 
 CODE = "111-22-333"
+PASSPHRASE = "a horse, a battery, a staple"
 ACCESSORY_PORT = free_port
 ACCESSORY = "#{Boardless::HOST}:#{ACCESSORY_PORT}"
 RUBY_ERROR = /\(\w*(Error|Exception)\)$/
@@ -35,7 +36,10 @@ class Console
   end
 end
 
-at_exit { puts "the console of the page:", CONSOLE.last(10) if $!.is_a?(SystemExit) && !$!.success? }
+def tell_page
+  return if $!.nil? || ($!.is_a?(SystemExit) && $!.success?)
+  puts "the page:", page.evaluate("document.body.innerText"), "the console of the page:", CONSOLE.last(10)
+end
 
 def start
   yield
@@ -53,7 +57,27 @@ def text(selector) = page.at_css(selector)&.text.to_s
 
 def open_page
   page.go_to("http://127.0.0.1:#{RELAY}/")
-  wait_until("PicoRuby in the page\n#{text("#log")}") { page.evaluate("!document.getElementById('pair').disabled") }
+  wait_until("PicoRuby in the page\n#{text("#log")}") { page.evaluate("!document.getElementById('unlock').hidden") }
+end
+
+def unlock(passphrase, repeated = passphrase)
+  { passphrase:, repeated: }.each { |id, value| page.evaluate("document.getElementById('#{id}').value = #{value.to_json}") }
+  lines = text("#log").lines.size
+  page.at_css("#open").click
+  wait_until("answer to the passphrase") do
+    page.evaluate("document.getElementById('unlock').hidden") ? "unlocked" : text("#log").lines[lines]
+  end
+end
+
+def expect(expected, actual) = expected == actual || raise("expected #{expected}, got #{actual}")
+
+def kept = page.evaluate("localStorage.getItem('picoruby-hub')")
+
+# Runs Ruby in the page. Returns the value of the last line, which must be a String.
+def ruby(code)
+  page.evaluate("globalThis.answer = null")
+  page.evaluate("picorubyModule.ccall('picorb_create_task', 'number', ['string'], [#{"JS.global[:answer] = begin\n#{code}\nend".to_json}])")
+  wait_until("answer of the page") { page.evaluate("globalThis.answer") }
 end
 
 def shown
@@ -106,10 +130,9 @@ def run_tests_of_the_gem
       end
       test.result
     end
-    JS.global[:testResults] = JSON.generate(results)
+    JSON.generate(results)
   RUBY
-  page.evaluate("picorubyModule.ccall('picorb_create_task', 'number', ['string'], [#{code.to_json}])")
-  JSON.parse(wait_until("result of the tests") { page.evaluate("globalThis.testResults || null") })
+  JSON.parse(ruby(code))
 end
 
 step("boot the firmware in QEMU") { start { BOARD.boot } }
@@ -119,6 +142,7 @@ BROWSER = Ferrum::Browser.new(headless: true, browser_path: ENV["BROWSER_PATH"],
                               process_timeout: 30, logger: Console.new)
 at_exit { BROWSER.quit }
 PAGE = BROWSER.create_page
+at_exit { tell_page }
 
 step("PicoRuby starts in the browser") { open_page }
 step("the published test values of the cryptography hold in the browser") do
@@ -126,6 +150,12 @@ step("the published test values of the cryptography hold in the browser") do
   failed = results.flat_map { |result| result["failures"] + result["exceptions"] + result["crashes"] }
   raise failed.inspect unless failed.empty?
   raise "no test ran" unless results.all? { |result| result["success_count"].positive? }
+end
+step("a passphrase is chosen first") do
+  expect "The two passphrases differ", unlock(PASSPHRASE, "another one of some length")
+  expect "Not unlocked: the passphrase needs 12 characters at least", unlock("short")
+  expect nil, kept
+  expect "unlocked", unlock(PASSPHRASE)
 end
 step("a wrong code is refused") do
   answer = pair("999-88-777")
@@ -160,6 +190,9 @@ step("thirty changes arrive in order") do
 end
 step("the pairing survives a reload of the page") do
   open_page
+  expect "Not unlocked: the passphrase is wrong", unlock("another one of some length")
+  expect({}, shown)
+  expect "unlocked", unlock(PASSPHRASE)
   wait_shown(false, false, false)
   expect_calls("LAMP ON", "HEATER ON") { click "Lamp" }
 end
@@ -167,21 +200,55 @@ step("the hub connects again after the board restarts") do
   start { BOARD.restart }
   wait_shown(false, false, false, timeout: 90)
   wait_until("connected", timeout: 60) { text(".status") == "connected" }
+  # The board forgot that the lamp was on. The rule answers that too.
+  wait_until("calls after the restart, but #{calls}") { calls == ["HEATER OFF"] }
   expect_calls("LAMP ON", "HEATER ON") { click "Lamp" }
 end
-step("the key stays in the storage of the page") do
-  kept = JSON.parse(page.evaluate("localStorage.getItem('picoruby-hub')"))
-  seed = kept.fetch(0).fetch("pairing").fetch("seed")
-  raise "no key" unless seed.match?(/\A\h{64}\z/)
-  shown = [page.evaluate("document.documentElement.outerHTML"), *CONSOLE, File.read(RELAY_LOG), BOARD.log]
-  raise "it is shown elsewhere" if shown.any? { |text| text.include?(seed) }
+step("the keys are stored only sealed, and shown nowhere") do
+  pairing = JSON.parse(ruby("JSON.generate($home.links[0].pairing.to_h)"))
+  expect %w[accessory_id accessory_key id seed], pairing.keys.sort
+  expect %w[nonce salt sealed], JSON.parse(kept).keys.sort
+  expect 1, page.evaluate("localStorage.length")
+  expect 0, page.evaluate("sessionStorage.length + document.cookie.length")
+  page.evaluate("void indexedDB.databases().then(all => globalThis.databases = all.length)")
+  expect 0, wait_until("databases") { page.evaluate("globalThis.databases") }
+  expect ["", ""], page.evaluate("[passphrase.value, repeated.value]")
+  places = { "the storage" => kept, "the page" => page.evaluate("document.documentElement.outerHTML"),
+             "the console" => CONSOLE.join("\n"), "the relay" => File.read(RELAY_LOG), "the board" => BOARD.log }
+  secrets = [PASSPHRASE, pairing["seed"], [pairing["seed"]].pack("H*"), [[pairing["seed"]].pack("H*")].pack("m0")]
+  # The storage does not even tell who is paired.
+  secrets_of_storage = secrets + pairing.values + [ACCESSORY]
+  places.each do |place, content|
+    found = (place == "the storage" ? secrets_of_storage : secrets).any? { |secret| content.b.include?(secret.b) }
+    raise "#{place} has a secret" if found
+  end
+end
+step("the keys that an earlier version stored in the open are sealed") do
+  plain = ruby("JSON.generate([{ 'address' => $home.links[0].address, 'pairing' => $home.links[0].pairing.to_h }])")
+  page.evaluate("localStorage.setItem('picoruby-hub', #{plain.to_json})")
+  open_page
+  expect "unlocked", unlock(PASSPHRASE)
+  expect %w[nonce salt sealed], JSON.parse(kept).keys.sort
+  wait_until("connected") { text(".status") == "connected" }
 end
 page.screenshot(path: "#{HUB}/build/page.png")
 step("removing the pairing opens the board for the next one") do
   click "Remove"
   wait_until("empty page") { page.css("#accessories section").empty? }
-  raise "the key is still there" unless page.evaluate("localStorage.getItem('picoruby-hub')") == "[]"
+  expect "[]", ruby("vault = Vault.new; JSON.generate(vault.unlock(#{PASSPHRASE.inspect}))")
   BOARD.wait_until("sf=1") { announced("sf") == "1" }
+end
+step("a forgotten passphrase costs the keys, and only after a question") do
+  ask = ->(answer) { page.evaluate("globalThis.confirm = () => #{answer}") }
+  open_page
+  ask.(false)
+  page.at_css("#erase").click
+  sleep 0.5
+  raise "the keys are gone" unless kept
+  ask.(true)
+  page.at_css("#erase").click
+  wait_until("empty storage") { kept.nil? }
+  wait_until("question for a new passphrase") { text("#open") == "Choose this passphrase" }
 end
 step("no error in the page") do
   page.evaluate("console.log('the last line')")

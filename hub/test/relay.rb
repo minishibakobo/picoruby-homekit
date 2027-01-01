@@ -7,8 +7,14 @@ Thread.new { loop { Thread.new(ECHO.accept) { |client| IO.copy_stream(client, cl
 TARGET = "127.0.0.1:#{ECHO.addr[1]}"
 ACCEPTING = TCPServer.new("127.0.0.1", 0)
 OTHER = "127.0.0.1:#{ACCEPTING.addr[1]}"
+# Its queue of connections is full, so the next one waits for an answer.
+FULL = Socket.new(:INET, :STREAM)
+FULL.bind(Addrinfo.tcp("127.0.0.1", 0))
+FULL.listen(0)
+WAITING = Array.new(8) { Socket.new(:INET, :STREAM).tap { |socket| socket.connect_nonblock(FULL.local_address, exception: false) } }
+SILENT = "127.0.0.1:#{FULL.local_address.ip_port}"
 CLOSED = "127.0.0.1:#{free_port}"
-PORT = start_relay(ARGV.fetch(0), TARGET, CLOSED, OTHER)
+PORT = start_relay(ARGV.fetch(0), TARGET, CLOSED, OTHER, SILENT)
 HOST = "127.0.0.1:#{PORT}"
 
 def open(path, host: HOST, origin: nil, upgrade: false, method: "GET")
@@ -45,7 +51,7 @@ step("the page and its parts are served") do
   expect 200, status("/")
   expect 200, status("/boot.rb")
   socket, = open("/accessories")
-  expect "#{TARGET}\n#{CLOSED}\n#{OTHER}", socket.read
+  expect "#{TARGET}\n#{CLOSED}\n#{OTHER}\n#{SILENT}", socket.read
 end
 step("nothing else is served") do
   expect 404, status("/../relay/relay.rb")
@@ -98,6 +104,16 @@ step("two connections do not wait for each other") do
   send_frame(first, "one")
   expect [2, "one"], read_frame(first)
   [first, second].each(&:close)
+end
+step("an accessory that does not answer holds up no other") do
+  silent = TCPSocket.new("127.0.0.1", PORT)
+  silent.write("GET /?to=#{SILENT} HTTP/1.1\r\nHost: #{HOST}\r\nOrigin: http://#{HOST}\r\nUpgrade: websocket\r\n\r\n")
+  sleep 0.3
+  socket, = connect
+  send_frame(socket, "one")
+  expect [2, "one"], read_frame(socket)
+  raise "the silent one answered" if silent.wait_readable(0)
+  [silent, socket].each(&:close)
 end
 step("closing one side closes the other") do
   socket, = open("/?to=#{OTHER}", origin: "http://#{HOST}", upgrade: true)

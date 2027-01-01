@@ -1,7 +1,7 @@
 # picoruby-hap
 
 The controller side of the HomeKit Accessory Protocol (HAP) for PicoRuby on the mruby VM: pairing, the encrypted
-session, and switches.
+session, and switches. It is tested on Linux and in a browser, and untested on a board.
 
 It opens no socket. You give it a transport, any object with two methods:
 
@@ -44,13 +44,15 @@ changed, as `[aid, iid, on]`.
 
 ## Cryptography
 
-- Ed25519, X25519, ChaCha20-Poly1305, SHA-512 and HKDF come from [Monocypher](https://monocypher.org) 4.0.3, unchanged,
-  in [`lib/monocypher`](lib/monocypher). Its license is BSD-2-Clause or CC0-1.0, at your choice.
+- Ed25519, X25519, ChaCha20-Poly1305, SHA-512, HKDF and Argon2id come from [Monocypher](https://monocypher.org) 4.0.3,
+  unchanged, in [`lib/monocypher`](lib/monocypher). Its license is BSD-2-Clause or CC0-1.0, at your choice.
+- HAP itself does not use Argon2id. It makes a key from a passphrase, with which a program can seal `pairing.to_h`, as
+  the hub's [`vault.rb`](../../app/vault.rb) does.
 - SRP, which proves the setup code, is in Ruby on the Integers of mruby-bigint. Their time depends on the numbers, so
   somebody who can measure it precisely might learn something about the setup code.
 
-[`test`](test) checks each with published values: FIPS 180-4, RFC 7748, RFC 8032, RFC 8439, Wycheproof and the HAP
-specification.
+[`test`](test) checks each with published values: FIPS 180-4, RFC 7748, RFC 8032, RFC 8439, Wycheproof, the
+reference implementation of Argon2, and the HAP specification.
 
 ## License
 

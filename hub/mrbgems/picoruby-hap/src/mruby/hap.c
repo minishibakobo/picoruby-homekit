@@ -1,9 +1,11 @@
-/* HAP::Crypto: what HAP needs of Monocypher (lib/monocypher), and no algorithm of its own. */
+/* HAP::Crypto: Monocypher (lib/monocypher) for HAP and for keeping its keys, and no algorithm of its own. */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <mruby.h>
 #include <mruby/class.h>
+#include <mruby/error.h>
 #include <mruby/presym.h>
 #include <mruby/string.h>
 
@@ -48,6 +50,33 @@ mrb_s_hkdf(mrb_state *mrb, mrb_value self)
   mrb_value key = mrb_str_new(mrb, NULL, KEY_SIZE);
   crypto_sha512_hkdf(bytes(key), KEY_SIZE, bytes(secret), RSTRING_LEN(secret),
                      bytes(salt), RSTRING_LEN(salt), bytes(info), RSTRING_LEN(info));
+  return key;
+}
+
+/* A key from a passphrase: Argon2id of RFC 9106 with one lane. It takes that many KiB of memory while it runs. */
+static mrb_value
+mrb_s_argon2id(mrb_state *mrb, mrb_value self)
+{
+  mrb_value passphrase, salt;
+  mrb_int kibibytes, passes;
+  mrb_get_args(mrb, "SSii", &passphrase, &salt, &kibibytes, &passes);
+  if (kibibytes < 8 || MRB_INT_MAX / 1024 < kibibytes || passes < 1 || RSTRING_LEN(salt) < 8) {
+    mrb_raise(mrb, E_ARGUMENT_ERROR, "Argon2id needs 8 KiB, one pass and a salt of 8 bytes at least");
+  }
+  mrb_value key = mrb_str_new(mrb, NULL, KEY_SIZE);
+  void *work_area = malloc((size_t)kibibytes * 1024);
+  if (work_area == NULL) {
+    mrb_raise(mrb, E_RUNTIME_ERROR, "not enough memory for Argon2id");
+  }
+  crypto_argon2_config config = {
+    .algorithm = CRYPTO_ARGON2_ID, .nb_blocks = (uint32_t)kibibytes, .nb_passes = (uint32_t)passes, .nb_lanes = 1
+  };
+  crypto_argon2_inputs inputs = {
+    .pass = bytes(passphrase), .pass_size = (uint32_t)RSTRING_LEN(passphrase),
+    .salt = bytes(salt), .salt_size = (uint32_t)RSTRING_LEN(salt)
+  };
+  crypto_argon2(bytes(key), KEY_SIZE, work_area, config, inputs, crypto_argon2_no_extras);
+  free(work_area);
   return key;
 }
 
@@ -174,6 +203,7 @@ mrb_picoruby_hap_gem_init(mrb_state *mrb)
   struct RClass *module_Crypto = mrb_define_module_under_id(mrb, module_HAP, MRB_SYM(Crypto));
   mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(sha512), mrb_s_sha512, MRB_ARGS_REQ(1));
   mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(hkdf), mrb_s_hkdf, MRB_ARGS_REQ(3));
+  mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(argon2id), mrb_s_argon2id, MRB_ARGS_REQ(4));
   mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(seal), mrb_s_seal, MRB_ARGS_ARG(3, 1));
   mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(open), mrb_s_open, MRB_ARGS_ARG(3, 1));
   mrb_define_module_function_id(mrb, module_Crypto, MRB_SYM(x25519_public_key), mrb_s_x25519_public_key, MRB_ARGS_REQ(1));

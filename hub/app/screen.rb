@@ -2,8 +2,9 @@
 class Screen
   LINES = 200
 
-  def initialize(home, addresses)
+  def initialize(home, vault, addresses)
     @home = home
+    @vault = vault
     home.screen = self
     @sections = {}
     @buttons = {}
@@ -14,8 +15,15 @@ class Screen
     listen
   end
 
+  # Asks for the passphrase, or for a new one.
   def ready
-    element("pair")[:disabled] = false
+    fresh = @vault.new?
+    element("again")[:hidden] = !fresh
+    element("erase")[:hidden] = fresh
+    element("passphrase").setAttribute("autocomplete", fresh ? "new-password" : "current-password")
+    element("open")[:textContent] = fresh ? "Choose this passphrase" : "Unlock"
+    element("unlock")[:hidden] = false
+    log("Choose a passphrase. It seals the keys of your accessories in this browser.") if fresh
   end
 
   def draw(link)
@@ -79,12 +87,38 @@ class Screen
       link = @home.link(target.getAttribute("data-link").to_s)
       click(link, target.getAttribute("data-action").to_s) if link
     end
-    element("add").addEventListener("submit", sync: true) do |event|
+    submitted("add") { pair(element("address")[:value].to_s, element("code")[:value].to_s) }
+    submitted("unlock") { unlock(element("passphrase")[:value].to_s, element("repeated")[:value].to_s) }
+    element("erase").addEventListener("click") { forget_all }
+  end
+
+  def submitted(form)
+    element(form).addEventListener("submit", sync: true) do |event|
       event.preventDefault
-      address = element("address")[:value].to_s
-      code = element("code")[:value].to_s
-      Task.new { pair(address, code) }
+      Task.new { yield }
     end
+  end
+
+  def unlock(passphrase, repeated)
+    return log("The two passphrases differ") if @vault.new? && passphrase != repeated
+    element("open")[:disabled] = true
+    sleep 0.05 # the browser shows it before the key takes all of its time
+    @home.unlock(passphrase)
+    element("passphrase")[:value] = ""
+    element("repeated")[:value] = ""
+    element("unlock")[:hidden] = true
+    element("new")[:hidden] = false
+    element("pair")[:disabled] = false
+  rescue StandardError => e
+    log("Not unlocked: #{e.message}")
+  ensure
+    element("open")[:disabled] = false
+  end
+
+  def forget_all
+    return unless JS.global.confirm("Forget the keys of all accessories? They still know this hub: reset each of them.")
+    @vault.erase
+    JS.global[:location].reload
   end
 
   def click(link, action)

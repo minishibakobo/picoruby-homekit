@@ -1,11 +1,10 @@
 # All paired accessories, and the rules between their switches
 class Home
-  KEY = "picoruby-hub"
-
   attr_reader :links
   attr_writer :screen
 
-  def initialize
+  def initialize(vault)
+    @vault = vault
     @links = []
     @rules = []
   end
@@ -32,25 +31,21 @@ class Home
     find(name).on
   end
 
-  # Connects to what was paired before. The browser keeps the keys, in the storage of this page.
-  def start
-    JSON.parse(storage.getItem(KEY) || "[]").each do |kept|
-      @links << Link.new(self, kept["address"], HAP::Pairing.load(kept["pairing"]))
-    end
-    @links.each { |link| link.start }
+  # Connects to what was paired before.
+  def unlock(passphrase)
+    @vault.unlock(passphrase).each { |kept| add(kept["address"], HAP::Pairing.load(kept["pairing"])) }
   end
 
   # Returns the time it took, in milliseconds.
   def pair(address, code)
     raise HAP::Error, "#{address} is paired already" if link(address)
+    @vault.list # raises when the new key could not be kept
     from = Time.now.to_f
     wire = Wire.new(address)
     pairing = HAP::Pairing.setup(HAP::Connection.new(wire), code)
     took = ((Time.now.to_f - from) * 1000).to_i
-    link = Link.new(self, address, pairing)
-    @links << link
-    keep
-    link.start
+    @vault.change { |list| list << { "address" => address, "pairing" => pairing.to_h } }
+    add(address, pairing)
     took
   ensure
     wire.close if wire
@@ -80,7 +75,7 @@ class Home
 
   def removed(link)
     @links.delete(link)
-    keep
+    @vault.change { |list| list.delete_if { |kept| kept["pairing"]["id"] == link.pairing.id } }
     @screen.erase(link)
   end
 
@@ -107,12 +102,9 @@ class Home
     raise ArgumentError, "there is no switch #{name}"
   end
 
-  def keep
-    kept = @links.map { |link| { "address" => link.address, "pairing" => link.pairing.to_h } }
-    storage.setItem(KEY, JSON.generate(kept))
-  end
-
-  def storage
-    JS.global[:localStorage]
+  def add(address, pairing)
+    link = Link.new(self, address, pairing)
+    @links << link
+    link.start
   end
 end

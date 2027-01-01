@@ -22,7 +22,7 @@ end
 
 def make_picoruby(config, *command)
   abort "run picorake setup first" unless File.directory?(PICORUBY)
-  environment = host_environment.merge("MRUBY_CONFIG" => "#{HUB}/build_config/#{config}.rb")
+  environment = host_environment.merge("MRUBY_CONFIG" => "#{HUB}/build_config/#{config}.rb", "EMCC_CFLAGS" => "-Oz")
   sh environment, *command, "#{RbConfig::CONFIG["bindir"]}/rake", chdir: PICORUBY
 end
 
