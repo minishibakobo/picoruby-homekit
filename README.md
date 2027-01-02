@@ -107,6 +107,33 @@ lamp.update(false)    # the Home app shows it off
 `update` runs neither block. Call it before `run` to choose what the switch shows when the board starts; otherwise it is
 off.
 
+### Lights
+
+A `Light` has a brightness, and a `ColorLight` has a color too:
+
+```ruby
+desk = HomeKit::Light.new("Desk")
+desk.on  { |brightness| puts "on, #{brightness} percent" }
+desk.off { puts "off" }
+
+strip = HomeKit::ColorLight.new("Strip")
+strip.on  { |brightness, hue, saturation| puts "on, #{brightness}, #{hue}, #{saturation}" }
+strip.off { puts "off" }
+
+strip.update(true, brightness: 40, hue: 120, saturation: 100)
+strip.update(brightness: 80)     # leaves the rest as it is
+```
+
+The `on` block runs when the light goes on, and again at each change while it is on. All values are whole numbers:
+brightness and saturation from 0 to 100, and hue from 0 to 360, where 0 is red, 120 green and 240 blue. A light starts
+off, white and at 100 percent.
+
+When several changes arrive while your program is busy, the block runs once, with the newest values. `on?`,
+`brightness`, `hue` and `saturation` tell the values at any time. `update` raises `ArgumentError` for a number outside
+the range.
+
+[`light.rb`](example/light.rb) is a whole program that turns the values into the colors of an LED.
+
 ### Sensors
 
 Your program reads the sensor, with any library you like, and tells the value with `update`. The Home app shows it.
@@ -154,8 +181,8 @@ The Home app shows the values without a home hub. Its notifications and automati
 HomeKit::Accessory.new("Desk", lamp, fan, setup_code: "482-15-937").run
 ```
 
-An accessory is what you add to the Home app. It holds up to 8 switches and sensors in all. Choose your own `setup_code`
-in the form `XXX-XX-XXX`, all digits.
+An accessory is what you add to the Home app. It holds up to 8 switches, lights and sensors in all. Choose your own
+`setup_code` in the form `XXX-XX-XXX`, all digits.
 
 `run` never returns. If your program has other work to do, call `start`, then call `process` often:
 
@@ -179,8 +206,8 @@ If the correct code is rejected, enter it again. This happens about once in 256 
 
 ## Testing your program
 
-You can check your switches and sensors on your computer, without a board and without changing your program. The tests are for
-[Picotest](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-picotest), and
+You can check your switches, lights and sensors on your computer, without a board and without changing your program. The
+tests are for [Picotest](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-picotest), and
 [`test/mock/homekit.rb`](test/mock/homekit.rb) plays the Home app:
 
 ```ruby
@@ -197,9 +224,11 @@ end
 
 - `HomeKit::Mock.run` runs your program until it waits for the Home app. The program must call `run`, or call `process`
   in a loop.
-- `turn_on` and `turn_off` tap the switch with that name, and return after its block has run.
-- `on?` tells what the Home app shows for a switch, and `value` what it shows for a sensor: `home.value("Room")`.
-- `name`, `setup_code`, `switches` and `sensors` tell what your program gave to `HomeKit::Accessory`.
+- `turn_on` and `turn_off` tap the switch or the light with that name, and return after its block has run.
+- `set` changes a light: `home.set("Strip", brightness: 40, hue: 120, saturation: 100)`.
+- `on?` tells what the Home app shows for a switch or a light, and `value` what it shows for a sensor:
+  `home.value("Room")`. For a light there are also `brightness` and `color`, which gives the hue and the saturation.
+- `name`, `setup_code`, `switches`, `lights` and `sensors` tell what your program gave to `HomeKit::Accessory`.
 
 [`gpio.rb`](test/mock/gpio.rb) and [`rmt.rb`](test/mock/rmt.rb) in the same directory keep what a program wrote to each
 pin. To play an input, such as a key, set its level in the test: `GPIO.pins[17] = 0`. They have only the methods that

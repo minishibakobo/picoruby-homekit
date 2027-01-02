@@ -1,8 +1,8 @@
-# Check the sensors on a board
+# Check it on a board
 
-This checks a switch, a temperature, a humidity, a motion and a contact sensor in the Home app, with an M5Stack Chain DualKey. It
-needs no sensors: [`example/sensors.rb`](../example/sensors.rb) lets KEY2, the key nearer to the hole for the strap,
-play them.
+This checks a switch, a temperature, a humidity, a motion and a contact sensor in the Home app, with an M5Stack Chain
+DualKey. It needs no sensors: [`example/sensors.rb`](../example/sensors.rb) lets KEY2, the key nearer to the hole for
+the strap, play them.
 
 ## Write the firmware
 
@@ -42,7 +42,20 @@ The Home app may round a temperature to half or whole degrees, and shows Fahrenh
 If the values are wrong or do not change, close the Home app and open it again. Note whether that helps: then the board
 has the right value, and the message about the change did not arrive.
 
-## Go back to the light
+## Look at a color light
+
+Write [`example/light.rb`](../example/light.rb) in the same way, with `picorake "build[example/light.rb]"` and
+`picorake flash`. Lamp and the sensors disappear from the Home app, and Light appears.
+
+| | Do this | You should see |
+| --- | --- | --- |
+| 1 | Turn Light on | The LEDs are white |
+| 2 | Choose red, then green, then blue | The LEDs have the same color. Note it if red and green are exchanged |
+| 3 | Move the brightness up and down without lifting the finger | The LEDs follow, and stop at the brightness that the app shows |
+| 4 | Turn Light off, then on | The LEDs go out, and come back with the same color |
+| 5 | Press KEY2 a few times | The brightness goes to 50, 10 and 100 %, on the LEDs and in the app |
+
+## Go back to the first program
 
 ```sh
 picorake build

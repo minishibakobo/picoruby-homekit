@@ -7,32 +7,40 @@ module HomeKit
 
     def initialize(name)
       @name = name
-      update(self.class::FIRST)
+      @values = self.class::FIRST.dup
     end
 
     def update(value)
-      @value = _value(value)
-      HomeKit._update(@id, @value) if @id
-      self
+      _tell(value ? true : false)
     end
 
     def _add
-      @id = HomeKit._add(self.class::KIND, @name, @value)
+      @id = HomeKit._add(self.class::KIND, @name, *@values)
     end
 
     # Differs when the Home app has to read the accessory again.
     def _key
-      "#{self.class::KIND} #{@name}"
+      self.class::KIND == Switch::KIND ? @name : "#{self.class::KIND} #{@name}"
     end
 
-    def _value(value)
-      value ? true : false
+    # A value that is nil stays as it is.
+    def _tell(*values)
+      values.each_with_index { |value, index| @values[index] = value unless value.nil? }
+      HomeKit._update(@id, *values) if @id
+      self
+    end
+
+    def _number(value, min, max, steps = 1)
+      unless (value.is_a?(Integer) || value.is_a?(Float)) && value >= min && value <= max
+        raise ArgumentError, "#{@name}: #{value.inspect} is not a number from #{min} to #{max}"
+      end
+      (value * steps).round / steps.to_f
     end
   end
 
   class Switch < Service
     KIND = 0
-    FIRST = false
+    FIRST = [false]
 
     def on(&block)
       @on = block
@@ -48,26 +56,73 @@ module HomeKit
       block = value ? @on : @off
       block.call if block
     end
+  end
 
-    def _key
-      @name
+  # Its values are on or off, and the brightness.
+  class Light < Switch
+    KIND = 5
+    FIRST = [false, 100]
+
+    def on?
+      @values[0]
+    end
+
+    def brightness
+      @values[1]
+    end
+
+    def update(on = :same, brightness: nil)
+      _tell(_on(on), _whole(brightness, 100))
+    end
+
+    # The Home app may change a light that is off. There is nothing to do then.
+    def write(*values)
+      was_on = @values[0]
+      @values = values
+      if values[0]
+        @on.call(*values[1, 3]) if @on
+      elsif was_on
+        @off.call if @off
+      end
+    end
+
+    def _on(on)
+      on == :same ? nil : (on ? true : false)
+    end
+
+    def _whole(value, max)
+      value && _number(value, 0, max).to_i
+    end
+  end
+
+  # Has the hue and the saturation after those.
+  class ColorLight < Light
+    KIND = 6
+    FIRST = [false, 100, 0, 0]
+
+    def hue
+      @values[2]
+    end
+
+    def saturation
+      @values[3]
+    end
+
+    def update(on = :same, brightness: nil, hue: nil, saturation: nil)
+      _tell(_on(on), _whole(brightness, 100), _whole(hue, 360), _whole(saturation, 100))
     end
   end
 
   class MotionSensor < Service
     KIND = 1
-    FIRST = false
+    FIRST = [false]
   end
 
   class NumberSensor < Service
-    FIRST = 0
+    FIRST = [0.0]
 
-    def _value(value)
-      min, max, steps = self.class::RANGE
-      unless (value.is_a?(Integer) || value.is_a?(Float)) && value >= min && value <= max
-        raise ArgumentError, "#{@name}: #{value.inspect} is not a number from #{min} to #{max}"
-      end
-      (value * steps).round / steps.to_f
+    def update(value)
+      _tell(_number(value, *self.class::RANGE))
     end
   end
 
@@ -83,7 +138,7 @@ module HomeKit
 
   class ContactSensor < Service
     KIND = 4
-    FIRST = false
+    FIRST = [false]
   end
 
   class Accessory
@@ -107,7 +162,7 @@ module HomeKit
 
     def process
       while write = HomeKit._take_write
-        @services[write[0]].write(write[1])
+        @services[write.shift].write(*write)
       end
     end
 

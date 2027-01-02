@@ -14,6 +14,20 @@ module HomeKit
     def update: (bool value) -> self
   end
 
+  class Light < Switch
+    def on?: () -> bool
+    def brightness: () -> Integer
+    def on: () { (Integer brightness) -> void } -> self
+    def update: (?bool on, ?brightness: Integer | Float) -> self
+  end
+
+  class ColorLight < Light
+    def hue: () -> Integer
+    def saturation: () -> Integer
+    def on: () { (Integer brightness, Integer hue, Integer saturation) -> void } -> self
+    def update: (?bool on, ?brightness: Integer | Float, ?hue: Integer | Float, ?saturation: Integer | Float) -> self
+  end
+
   class MotionSensor < Service
     def update: (bool detected) -> self
   end

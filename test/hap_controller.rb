@@ -263,8 +263,10 @@ module HAP
       end
     end
 
-    def write(aid, iid, value)
-      body = JSON.generate(characteristics: [{ aid: aid, iid: iid, value: value }])
+    def write(aid, iid, value) = write_all([aid, iid] => value)
+
+    def write_all(values)
+      body = JSON.generate(characteristics: values.map { |(aid, iid), value| { aid: aid, iid: iid, value: value } })
       status, answer = @connection.request("PUT", "/characteristics", body)
       raise Error, "PUT /characteristics: #{status} #{answer}" unless status == 204
     end
