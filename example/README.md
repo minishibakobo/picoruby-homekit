@@ -45,8 +45,9 @@ use it: `picorake ESPPORT=/dev/cu.usbmodem1101 flash:erase`.
 picorake wifi
 ```
 
-It picks a 2.4 GHz network that the board sees and your Mac knows, and prints `joining` and its name. macOS asks whether
-`security` may read the password from your Keychain. Allow it, or deny it and type the password. `joined` means that the
+It picks a 2.4 GHz network that the board sees and your Mac knows, and prints `joining` and its name. A window then
+explains that the password is read from your Keychain and sent only to the board. Click **Continue**, and macOS asks
+whether `security` may read it. Allow it, or deny it and type the password in the terminal. `joined` means that the
 board is on the network and will remember it.
 
 The iPhone must be on the same network. To choose the network yourself, name it: `picorake "wifi[My network]"`.
@@ -69,6 +70,10 @@ picorake build
 picorake flash
 ```
 
+[`sensors.rb`](sensors.rb) is another program for the same board, with the light and four sensors that a key plays. To
+build it in place of `app.rb`, name it: `picorake "build[example/sensors.rb]"`. [`light.rb`](light.rb) makes a color
+light of the LEDs. [Check it on a board](../docs/check-on-a-board.md) tells what you should see with each.
+
 To start over or change the Wi-Fi, remove the device in the Home app and begin again from step 2.
 
 The board keeps the Wi-Fi password unencrypted. Before you give it away, repeat step 2.
@@ -88,17 +93,17 @@ The scripts need a board that connects through the chip's own USB port, not thro
 `setup` from step 1 must have run. There are two tests:
 
 ```sh
-picorake test:app    # the program only
+picorake test:app    # the programs only
 picorake test        # the whole firmware
 ```
 
-`test:app` runs [`app.rb`](app.rb) on your computer with a pretend HomeKit, and checks what the LEDs show after a tap in
-the Home app. It needs no ESP-IDF. The first run builds PicoRuby for the test, which needs a C compiler and OpenSSL with
-its headers; on a Mac, `brew install openssl`. If you change `app.rb`, change its test too:
-[`example_app_test.rb`](../test/example_app_test.rb).
-[Testing your program](../README.md#testing-your-program) shows how to write one.
+`test:app` runs the three programs on your computer with a pretend HomeKit, and checks what the LEDs and the Home app
+show. It needs no ESP-IDF. The first run builds PicoRuby for the test, which needs a C compiler and OpenSSL with its
+headers; on a Mac, `brew install openssl`. If you change `app.rb`, change its test too:
+[`example_app_test.rb`](../test/example_app_test.rb). [Testing your program](../README.md#testing-your-program) shows
+how to write one.
 
 `test` builds a firmware with a test program, runs it in Espressif's QEMU with
 [boardless](https://github.com/minishibakobo/boardless), and plays the iPhone's part: it pairs, taps the switches,
-restarts and removes the pairing. It downloads QEMU the first time. If QEMU does not start, the test names the libraries
-to install.
+changes the lights, reads the sensors, restarts and removes the pairing. It downloads QEMU the first time. If QEMU does
+not start, the test names the libraries to install.
