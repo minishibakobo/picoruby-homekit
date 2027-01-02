@@ -47,6 +47,9 @@ has the right value, and the message about the change did not arrive.
 Write [`example/light.rb`](../example/light.rb) in the same way, with `picorake "build[example/light.rb]"` and
 `picorake flash`. Lamp and the sensors disappear from the Home app, and Light appears.
 
+If Light does not appear, remove the device in the Home app, then follow steps 2 to 4 of the
+[example](../example/README.md#2-write-it-to-the-board) again: erasing the board also erases its Wi-Fi settings.
+
 | | Do this | You should see |
 | --- | --- | --- |
 | 1 | Turn Light on | The LEDs are white |

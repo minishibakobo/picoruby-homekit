@@ -21,13 +21,14 @@ Run this on an ESP32-S3 board whose firmware has picoruby-homekit, add the board
 there. Turn it on, and the block runs on the board.
 
 A lamp, a fan, a pump, a machine you built: if PicoRuby can drive it on your board, the Home app can turn it on and off.
-It can also show what your sensors measure: the temperature, the humidity, and whether something moves.
+It can set the brightness and the color of a light, and show what your sensors measure: the temperature, the humidity,
+whether something moves, and whether a door is open.
 
 The iPhone and the board talk directly over your Wi-Fi, so you need no server, no cloud account and no home hub.
 
 picoruby-homekit is an mrbgem, a library that you build into [PicoRuby](https://github.com/picoruby/picoruby), the small
-Ruby for microcontrollers. HomeKit has many kinds of accessories; this mrbgem supports switches, and sensors for
-temperature, humidity and motion.
+Ruby for microcontrollers. HomeKit has many kinds of accessories; this mrbgem supports switches, lights, and
+sensors for temperature, humidity, motion and contact.
 
 To see it work first, try the [example](example/README.md), a complete firmware for one board.
 

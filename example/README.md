@@ -45,8 +45,9 @@ use it: `picorake ESPPORT=/dev/cu.usbmodem1101 flash:erase`.
 picorake wifi
 ```
 
-It picks a 2.4 GHz network that the board sees and your Mac knows, and prints `joining` and its name. macOS asks whether
-`security` may read the password from your Keychain. Allow it, or deny it and type the password. `joined` means that the
+It picks a 2.4 GHz network that the board sees and your Mac knows, and prints `joining` and its name. A window then
+explains that the password is read from your Keychain and sent only to the board. Click **Continue**, and macOS asks
+whether `security` may read it. Allow it, or deny it and type the password in the terminal. `joined` means that the
 board is on the network and will remember it.
 
 The iPhone must be on the same network. To choose the network yourself, name it: `picorake "wifi[My network]"`.
